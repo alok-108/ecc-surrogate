@@ -1,0 +1,260 @@
+"""Waveform generators for the (2,2) mode of eccentric, aligned-spin binary black holes.
+
+Two backends share one interface. Each returns a :class:`Waveform` with
+``h22 = amp * exp(-1j * phase)`` in geometric units (total mass M = 1, time in M,
+frequency as M*f).
+
+``teob``
+    TEOBResumS-Dalí through its Python module ``EOBRun_module``. This is the model
+    the surrogate is meant to emulate. Build it from a ``*-Dali`` tag of
+    https://github.com/teobresums/teobresums. The PyPI ``teobresums`` package is the
+    quasi-circular GIOTTO branch and its wrapper does not read ``ecc`` or ``anomaly``.
+    Building needs a C compiler and GSL, so run it on Linux, Colab or CI.
+
+``toy``
+    A leading-order eccentric inspiral in pure NumPy: Keplerian orbit, Peters (1964)
+    orbit-averaged radiation reaction, Newtonian quadrupole (2,2) mode. It has no
+    merger, no spins and no conservative PN corrections. Use it only to develop and
+    test the surrogate pipeline on any machine; its numbers say nothing about physics.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+
+import numpy as np
+from scipy.integrate import solve_ivp
+from scipy.interpolate import CubicSpline
+
+MTSUN_SI = 4.925490947641267e-06  # G * Msun / c^3 in seconds
+
+TEOB_INSTALL_HINT = (
+    "EOBRun_module (TEOBResumS-Dali) is not importable. Build it from a Dali tag, e.g.\n"
+    "  sudo apt-get install -y libgsl-dev\n"
+    "  git clone --depth 1 --branch v1.1.2-Dali https://github.com/teobresums/teobresums.git\n"
+    "  cd teobresums/Python && pip install .\n"
+    "Do not use `pip install teobresums`: that is the quasi-circular GIOTTO branch."
+)
+
+
+@dataclass
+class Waveform:
+    """A single (2,2)-mode waveform, h22 = amp * exp(-1j * phase)."""
+
+    t: np.ndarray
+    amp: np.ndarray
+    phase: np.ndarray
+    t_ref: float = 0.0  # alignment time: amplitude peak (teob) or end of inspiral (toy)
+    params: dict = field(default_factory=dict)
+
+    @property
+    def h22(self) -> np.ndarray:
+        return self.amp * np.exp(-1j * self.phase)
+
+    def resample(self, t_grid: np.ndarray) -> "Waveform":
+        """Shift so ``t_ref`` sits at t = 0, set phase(0) = 0, interpolate onto ``t_grid``."""
+        t_grid = np.asarray(t_grid, dtype=float)
+        tt = self.t - self.t_ref
+        if t_grid[0] < tt[0] - 1e-9 or t_grid[-1] > tt[-1] + 1e-9:
+            raise ValueError(
+                f"time grid [{t_grid[0]:.1f}, {t_grid[-1]:.1f}] M is outside the waveform "
+                f"span [{tt[0]:.1f}, {tt[-1]:.1f}] M; lower f0 or shorten the window"
+            )
+        amp = CubicSpline(tt, self.amp)(t_grid)
+        phase_spline = CubicSpline(tt, self.phase)
+        phase = phase_spline(t_grid) - phase_spline(0.0)
+        return Waveform(t_grid.copy(), amp, phase, 0.0, dict(self.params))
+
+
+# --------------------------------------------------------------------------- toy
+
+
+def _eccentric_anomaly(mean_anomaly: np.ndarray, e: np.ndarray, iters: int = 30) -> np.ndarray:
+    """Solve Kepler's equation l = u - e sin u for u (vectorised Newton iteration)."""
+    u = mean_anomaly + e * np.sin(mean_anomaly)
+    for _ in range(iters):
+        u = u - (u - e * np.sin(u) - mean_anomaly) / (1.0 - e * np.cos(u))
+    return u
+
+
+def toy_newtonian(
+    q: float,
+    ecc: float,
+    anomaly: float = np.pi,
+    chi1: float = 0.0,
+    chi2: float = 0.0,
+    f0: float = 0.004,
+    dt: float = 0.5,
+    a_end: float = 6.0,
+) -> Waveform:
+    """Leading-order eccentric inspiral (development backend, not physics).
+
+    Parameters
+    ----------
+    q : mass ratio m1/m2 >= 1.
+    ecc : eccentricity at the start of the evolution.
+    anomaly : mean anomaly at the start (TEOBResumS uses a true anomaly instead).
+    f0 : starting orbit-averaged (2,2) GW frequency, M*f = n/pi (n = Kepler mean motion).
+    dt : output sampling in M.
+    a_end : the evolution stops when the semi-major axis reaches this value (in M).
+    """
+    if chi1 != 0.0 or chi2 != 0.0:
+        raise ValueError("the toy backend has no spins; fix chi1 = chi2 = 0")
+    if q < 1.0:
+        raise ValueError("q must be >= 1")
+    if not 0.0 <= ecc < 0.8:
+        raise ValueError("toy backend supports 0 <= ecc < 0.8")
+
+    nu = q / (1.0 + q) ** 2
+    a0 = (np.pi * f0) ** (-2.0 / 3.0)
+    if a0 <= a_end:
+        raise ValueError(f"f0={f0} starts inside a_end={a_end} M; lower f0")
+
+    def rhs(_t, y):
+        a, e, _l = y
+        e2 = e * e
+        da = -(64.0 / 5.0) * nu / a**3 * (1 + 73 / 24 * e2 + 37 / 96 * e2 * e2) / (1 - e2) ** 3.5
+        de = -(304.0 / 15.0) * nu * e / a**4 * (1 + 121 / 304 * e2) / (1 - e2) ** 2.5
+        return [da, de, a**-1.5]
+
+    def reached_end(_t, y):
+        return y[0] - a_end
+
+    reached_end.terminal = True
+    reached_end.direction = -1
+
+    t_max = 2.0 * (5.0 / 256.0) * a0**4 / nu  # well above the circular Peters time
+    sol = solve_ivp(
+        rhs, (0.0, t_max), [a0, ecc, anomaly], method="DOP853",
+        rtol=1e-11, atol=1e-12, dense_output=True, events=reached_end,
+    )
+    if sol.status != 1:
+        raise RuntimeError(f"toy evolution did not reach a_end ({sol.message})")
+    t_end = float(sol.t_events[0][0])
+
+    t = np.linspace(0.0, t_end, int(np.ceil(t_end / dt)) + 1)
+    a, e, mean_anom = sol.sol(t)
+    e = np.clip(e, 0.0, None)
+
+    u = _eccentric_anomaly(mean_anom, e)
+    one_m = 1.0 - e * np.cos(u)
+    n = a**-1.5
+    r = a * one_m
+    rdot = a * e * np.sin(u) * n / one_m
+    true_anom = 2.0 * np.arctan2(np.sqrt(1 + e) * np.sin(u / 2), np.sqrt(1 - e) * np.cos(u / 2))
+    orb_phase = mean_anom + np.angle(np.exp(1j * (true_anom - mean_anom)))  # continuous
+    orb_freq = n * np.sqrt(1 - e * e) / one_m**2
+
+    # Newtonian (2,2) mode for a planar orbit:
+    # h22 = -4 sqrt(pi/5) nu e^{-2i Phi} [1/r + r^2 Phidot^2 - rdot^2 + 2i r rdot Phidot]
+    c = 1.0 / r + (r * orb_freq) ** 2 - rdot**2 + 2j * r * rdot * orb_freq
+    amp = 4.0 * np.sqrt(np.pi / 5.0) * nu * np.abs(c)
+    phase = 2.0 * orb_phase - np.unwrap(np.angle(c))
+
+    params = dict(q=q, ecc=ecc, anomaly=anomaly, chi1=chi1, chi2=chi2, f0=f0)
+    return Waveform(t, amp, phase, t_ref=t_end, params=params)
+
+
+# -------------------------------------------------------------------------- teob
+
+
+def teob_available() -> bool:
+    try:
+        import EOBRun_module  # noqa: F401
+    except ImportError:
+        return False
+    return True
+
+
+def _refine_peak(t: np.ndarray, amp: np.ndarray) -> float:
+    i = int(np.argmax(amp))
+    if i == 0 or i == len(amp) - 1:
+        return float(t[i])
+    c2, c1, _ = np.polyfit(t[i - 1 : i + 2], amp[i - 1 : i + 2], 2)
+    return float(-c1 / (2.0 * c2)) if c2 < 0 else float(t[i])
+
+
+def teob_dali(
+    q: float,
+    ecc: float,
+    anomaly: float = np.pi,
+    chi1: float = 0.0,
+    chi2: float = 0.0,
+    f0: float = 0.004,
+    ecc_freq: int = 3,
+    extra_pars: dict | None = None,
+) -> Waveform:
+    """(2,2) mode from TEOBResumS-Dalí in geometric units, aligned at the amplitude peak.
+
+    Parameters follow the TEOBResumS Python interface (Dali branch): ``anomaly`` is the
+    true anomaly at the start (TEOBResumS default pi), ``f0`` is the starting M*f_GW, and
+    ``ecc_freq`` says where ``f0`` is measured: 0 periastron, 1 average, 2 apastron,
+    3 orbit-averaged (the TEOBResumS default).
+    """
+    try:
+        import EOBRun_module
+    except ImportError as exc:
+        raise ImportError(TEOB_INSTALL_HINT) from exc
+
+    pars = {
+        "M": 1.0,
+        "q": float(q),
+        "chi1": float(chi1),
+        "chi2": float(chi2),
+        "LambdaAl2": 0.0,
+        "LambdaBl2": 0.0,
+        "ecc": float(ecc),
+        "anomaly": float(anomaly),
+        "ecc_freq": int(ecc_freq),
+        "domain": 0,
+        "use_geometric_units": "yes",
+        "initial_frequency": float(f0),
+        "interp_uniform_grid": "no",
+        "use_mode_lm": [1],  # TEOBResumS index k=1 is the (2,2) mode
+        "arg_out": "yes",
+    }
+    if extra_pars:
+        pars.update(extra_pars)
+
+    t, _hp, _hc, hlm, _dyn = EOBRun_module.EOBRunPy(pars)
+    t = np.asarray(t, dtype=float)
+    amp = np.asarray(hlm["1"][0], dtype=float)
+    phase = np.asarray(hlm["1"][1], dtype=float)
+
+    keep = np.concatenate([[True], np.diff(t) > 0])  # splines need strictly increasing t
+    t, amp, phase = t[keep], amp[keep], phase[keep]
+
+    params = dict(q=q, ecc=ecc, anomaly=anomaly, chi1=chi1, chi2=chi2, f0=f0, ecc_freq=ecc_freq)
+    return Waveform(t, amp, phase, t_ref=_refine_peak(t, amp), params=params)
+
+
+def count_amplitude_bumps(wf: Waveform, frac: float = 0.5) -> int:
+    """Local maxima of |h22| in the first ``frac`` of the waveform.
+
+    A quasi-circular inspiral has a monotonic amplitude (about 0 bumps); an eccentric one
+    has one bump per periastron passage.
+    """
+    a = wf.amp[: max(3, int(frac * len(wf.amp)))]
+    return int(np.sum((a[1:-1] > a[:-2]) & (a[1:-1] > a[2:])))
+
+
+def check_eccentric_support(f0: float = 0.004) -> None:
+    """Fail loudly if the installed TEOBResumS ignores eccentricity (GIOTTO build)."""
+    circ = teob_dali(q=1.0, ecc=0.0, f0=f0)
+    ecc = teob_dali(q=1.0, ecc=0.2, f0=f0)
+    if count_amplitude_bumps(ecc) <= count_amplitude_bumps(circ) + 3:
+        raise RuntimeError(
+            "TEOBResumS returned no eccentric modulation for ecc=0.2. This looks like the "
+            "quasi-circular GIOTTO build.\n" + TEOB_INSTALL_HINT
+        )
+
+
+GENERATORS = {"toy": toy_newtonian, "teob": teob_dali}
+
+
+def generate(backend: str, **params) -> Waveform:
+    try:
+        fn = GENERATORS[backend]
+    except KeyError:
+        raise ValueError(f"unknown backend {backend!r}; choose from {sorted(GENERATORS)}") from None
+    return fn(**params)

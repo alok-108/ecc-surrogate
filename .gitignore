@@ -1,0 +1,19 @@
+__pycache__/
+*.py[cod]
+.ipynb_checkpoints/
+.pytest_cache/
+*.egg-info/
+build/
+dist/
+
+.venv/
+venv/
+.env
+
+# Generated data, models and reports (regenerate with the eccsur CLI)
+data/
+models/
+results/
+
+# Private notes (call notes, outreach)
+PRIVATE_*.md
