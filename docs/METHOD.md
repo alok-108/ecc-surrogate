@@ -47,8 +47,9 @@ al. 2023 (arXiv:2302.11257), re-implemented in `eccsur.eccentricity`:
 Checks:
 - On the Newtonian toy model, e_gw matches the Keplerian e(t) to about 1e-6 for e from 0.002
   to 0.25 (`tests/test_eccentricity.py`).
-- On TEOBResumS-Dalí it is compared with the `gw_eccentricity` package in CI
-  (`benchmarks/crosscheck_gw_eccentricity.py`).
+- On 8 TEOBResumS-Dalí waveforms (including two aligned-spin cases) it agrees with the
+  `gw_eccentricity` package to a relative 4.8e-5 in e and 3.1e-4 rad in mean anomaly
+  (`benchmarks/crosscheck_gw_eccentricity.py`, run in CI).
 - If the extrema give e_omega22 < 0, the eccentricity is too small for the method to work
   on that waveform. The point is rejected instead of being given a wrong label.
 
@@ -56,9 +57,19 @@ Checks:
 (e cos l, e sin l) / e_max rather than (e, l). This makes e = 0 a single smooth point, and a
 few explicit e0 = 0 runs anchor it (`--circular-fraction`).
 
+Are those anchors consistent with the eccentric runs? In TEOBResumS-Dalí, the mismatch
+between an e0 run and the ecc = 0 run scales cleanly as e0^2. At q = 1 it is 1.4e-10, 1.6e-8,
+1.4e-6 and 1.5e-4 for e0 = 1e-5, 1e-4, 1e-3 and 1e-2, and q = 2.5 behaves the same. The
+ecc = 0 code path is therefore the smooth limit of the eccentric one.
+
 Effect on the toy model (3-D box q in [1, 3], e_ref up to 0.2, free anomaly, about 470
 training waveforms): the median mismatch drops from about 9e-3 with f0 labels to about 2e-5
 with reference labels, and to about 2e-6 with the quintic kernel below.
+
+Effect on TEOBResumS-Dalí: see the README convergence plot. With about 60 waveforms the
+median is 4.6e-5 with reference labels against 9.9e-3 with f0 labels. With about 500, the
+worst case is 5.8e-4 against 2.4e-2, even though the reference box also covers the
+anomaly.
 
 ## 3. Reduced basis
 

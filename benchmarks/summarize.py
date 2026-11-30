@@ -63,7 +63,7 @@ def plot(rows, path):
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
 
-    fig, ax = plt.subplots(figsize=(7, 4.5))
+    fig, ax = plt.subplots(figsize=(7, 5.6))
     colors = {"f0": "#c0392b", "reference": "#1f77b4", "spin": "#2ca02c"}
     for exp in sorted({r["exp"] for r in rows}):
         rs = [r for r in rows if r["exp"] == exp]
@@ -76,7 +76,7 @@ def plot(rows, path):
     backend = rows[0]["backend"] if rows else ""
     ax.set_title(f"Surrogate convergence ({'TEOBResumS-Dali' if backend == 'teob' else 'toy model'})")
     ax.grid(True, which="both", alpha=0.3)
-    ax.legend(fontsize=7)
+    ax.legend(fontsize=7, loc="upper center", bbox_to_anchor=(0.5, -0.14), ncol=2, frameon=False)
     fig.tight_layout()
     fig.savefig(path, dpi=140)
     plt.close(fig)

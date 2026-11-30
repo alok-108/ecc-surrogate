@@ -1,52 +1,71 @@
 # ecc-surrogate
 
 Fast surrogate models for the (2,2) mode of eccentric binary-black-hole waveforms, built to
-emulate the effective-one-body model **TEOBResumS-Dalí**.
+emulate the effective-one-body model **TEOBResumS-Dalí**. The goal is a waveform in under
+a millisecond that can sit inside parameter estimation, so that we can ask **how well
+residual eccentricity can be measured**.
 
-The goal is a fast emulator: given a parameter point, it should return the model's waveform in
-about a millisecond, so that it can sit inside parameter estimation. The science question it
-should help answer is **how well residual eccentricity can be measured** by current and
-future detectors.
+> **Status (v0.2, Dec 2026): research prototype.** Every number below was produced by CI
+> runs against real TEOBResumS-Dalí (built from the `v1.1.2-Dali` tag). The waveform is
+> non-spinning or aligned-spin, (2,2) mode only, over a 4000 M window ending just after
+> merger.
 
-> **Status (v0.1, Dec 2026): early prototype.** The full pipeline (generate → reduce → interpolate
-> → validate) runs and is tested. TEOBResumS-Dalí builds and runs in CI, but so far only a
-> tiny smoke run has been done (see below). The convergence numbers come from the toy model
-> and say nothing about the physics.
+## Results so far (TEOBResumS-Dalí)
 
-## Why a surrogate
+Box: q in [1, 3], e_ref up to 0.2, mean anomaly free, no spins. Labels are e and l measured
+at t_ref = -4000 M (start of the window). 441 training waveforms; 96 held-out uniform points.
 
-TEOBResumS-Dalí integrates the EOB equations of motion for every waveform. Its own eccentric
-example script reports about 0.1 to 0.2 s per waveform from below 20 Hz at 50 Msun. Bayesian
-parameter estimation needs millions of waveform calls, and studying how well small
-eccentricities can be measured needs many such runs. Existing eccentric surrogates are mostly
-non-spinning and (2,2)-only (see references). An aligned-spin eccentric surrogate with higher
-modes is still an open gap.
-
-## What is here
-
-| Piece | Module | State |
+| Mismatch | Median | Max |
 |---|---|---|
-| TEOBResumS-Dalí (2,2) generator, geometric units, peak-aligned | `eccsur.generators.teob_dali` | working; built from `v1.1.2-Dali` and run in CI (`teob-dali` job) |
-| Toy eccentric inspiral (Kepler orbit + Peters 1964 radiation reaction + Newtonian quadrupole) | `eccsur.generators.toy_newtonian` | working; matches the quadrupole amplitude and Peters inspiral time to about 1e-9 |
-| Parameter space and training design (Sobol, Halton, LHS, corners, periodic anomaly) | `eccsur.sampling` | working |
-| Aligned waveform sets on a common time grid | `eccsur.dataset` | working |
-| SVD reduced basis for amplitude and phase | `eccsur.reduced_basis` | working |
-| RBF interpolation of basis coefficients (`scipy.interpolate.RBFInterpolator`) | `eccsur.surrogate` | working (baseline) |
-| Mismatch: white noise and aLIGO-PSD weighted, maximised over time and phase | `eccsur.metrics` | working |
-| CLI `eccsur generate / build / validate` | `eccsur.cli` | working |
-| Colab notebook for the first real TEOBResumS-Dalí run | `notebooks/colab_teob_dali.ipynb` | ready to run |
+| White noise (time and phase optimised) | 4.1e-6 | 5.8e-4 |
+| aLIGO design, M = 60 Msun, f_low = 20 Hz | 1.5e-6 | 2.1e-4 |
+| aLIGO design, M = 120 Msun | 3.9e-7 | 4.8e-5 |
+
+One surrogate call takes 0.15 to 0.4 ms. One TEOBResumS-Dalí call takes 0.15 to 0.27 s on the
+same CI runners (it depends on load), so the surrogate is about three orders of magnitude
+faster.
+
+![convergence](docs/figures/convergence_teob.png)
+
+What the plot shows (full table: [docs/results](docs/results/teob_convergence_2026-12-01.md)):
+
+- **Where e and l are defined matters most.** Labelling waveforms by the generator inputs at
+  the starting frequency (red) leaves the periastron bursts inside the window winding
+  through several cycles across the box. Labelling by e and l measured at the window start
+  (blue) removes the winding.
+  - With about 60 waveforms the median is 4.6e-5 against 9.9e-3, about 200 times better.
+  - With about 500 the red median catches up (2.2e-6 against 4.1e-6), but its worst case is
+    still 2.4e-2 against 5.8e-4, 40 times worse.
+  - The blue box also covers one more dimension, the anomaly. See [docs/METHOD.md](docs/METHOD.md).
+- **Aligned spins are the hard part** (green, 5-D). The median falls slowly, to 8.5e-4 at
+  about 1800 waveforms. That is the open gap in the literature and the next research step,
+  not a solved problem.
+
+## How eccentricity is measured
+
+`eccsur.measure_eccentricity` implements the standardised, waveform-based definition of
+Shaikh et al. 2023 (arXiv:2302.11257), using pericentres from omega22 - omega22_circ.
+
+- On the Newtonian toy model it recovers the Keplerian e(t) to about 1e-6 for e from 0.002
+  to 0.25.
+- On 8 TEOBResumS-Dalí waveforms (two with spin) it agrees with the reference
+  `gw_eccentricity` package: e within a relative 4.8e-5, mean anomaly within 3.1e-4 rad
+  ([results](docs/results/crosscheck_gw_eccentricity_2026-12-01.json)).
+- Labels with e_omega22 < 0 are rejected rather than kept. This happens for a handful of
+  very small eccentricities.
+- TEOBResumS-Dalí is continuous as e0 tends to 0: its mismatch against the ecc = 0
+  waveform scales as e0^2 (1e-10 at 1e-5, 1.5e-4 at 1e-2). So the explicit e = 0 anchor
+  points are consistent with the eccentric runs.
 
 ## Install
 
 ```bash
 pip install -e ".[dev]"
-pytest              # TEOB tests are skipped unless EOBRun_module is installed
+pytest              # 35 tests; the 3 TEOB tests are skipped unless EOBRun_module is installed
 ```
 
-### TEOBResumS-Dalí (Linux, Colab or CI)
-
-The PyPI package `teobresums` is the quasi-circular **GIOTTO** branch, and its Python wrapper
-does not read `ecc` or `anomaly`. Build the eccentric branch from a Dali tag instead:
+TEOBResumS-Dalí needs Linux, Colab or CI. The PyPI `teobresums` package is the quasi-circular
+**GIOTTO** branch and its wrapper ignores `ecc` and `anomaly`, so build from a Dali tag:
 
 ```bash
 sudo apt-get install -y libgsl-dev
@@ -54,97 +73,66 @@ git clone --depth 1 --branch v1.1.2-Dali https://github.com/teobresums/teobresum
 cd teobresums/Python && pip install .
 ```
 
-`eccsur generate --backend teob` runs `check_eccentric_support()` first and stops if the
-installed build ignores eccentricity.
+`eccsur generate --backend teob` checks first that the build really produces eccentric
+waveforms.
 
-## Quick start (toy backend, any OS)
+## Quick start
 
 ```bash
-COMMON="--backend toy --bound q 1 3 --bound ecc 0 0.2 --fix chi1 0 --fix chi2 0 --fix anomaly 3.141592653589793"
-eccsur generate $COMMON --n 64 --corners --seed 1 --out data/train.npz
-eccsur generate $COMMON --n 32 --method uniform --seed 7 --out data/test.npz
+BOX="--backend teob --bound q 1 3 --bound ecc 0 0.3 --bound anomaly 0 6.283185307179586 --periodic anomaly \
+     --fix chi1 0 --fix chi2 0 --t-start -4000 --t-end 50 --reference-time -4000 --ecc-max 0.2 --jobs 4"
+eccsur generate $BOX --n 512 --corners --out data/train.npz
+eccsur generate $BOX --n 128 --method uniform --seed 7 --circular-fraction 0 --out data/test.npz
 eccsur build    --train data/train.npz --out models/sur.npz
-eccsur validate --model models/sur.npz --test data/test.npz --total-mass 60 --json results/val.json --plot results/worst.png
+eccsur validate --model models/sur.npz --test data/test.npz --total-mass 60 120 --json results/val.json --plot results/worst.png
 ```
 
 ```python
-from eccsur import Surrogate
+from eccsur import Surrogate, measure_eccentricity
 sur = Surrogate.load("models/sur.npz")
-wf = sur(q=2.0, ecc=0.1)        # wf.t in M, wf.h22 = amp * exp(-1j * phase), peak (or end) at t = 0
+wf = sur(q=2.0, ecc=0.1, anomaly=1.0)   # e and l at t = -4000 M; wf.t in M, wf.h22 = amp*exp(-1j*phase), peak at t = 0
 ```
 
-Swap `--backend toy` for `--backend teob` to use the real model (add `--t-end 50` to keep the ringdown).
+Use `--backend toy` to run the whole pipeline on any OS with a Newtonian eccentric inspiral.
+It is for development only and says nothing about physics.
 
-## Method (baseline)
+Benchmarks: `bash benchmarks/run_convergence.sh {f0|reference|spin} results` locally, or the
+manual workflow *Benchmark (TEOBResumS-Dali)* on GitHub Actions. That workflow also runs the
+`gw_eccentricity` cross-check.
 
-1. Draw training points with a low-discrepancy sequence and add the corners of the box.
-2. Generate each waveform. Shift it so the alignment point (amplitude peak for TEOB, end of
-   inspiral for the toy) sits at t = 0 and the phase is 0 there. Then resample onto a common
-   grid (default: from -4000 M to 0, dt = 1 M).
-3. Fit SVD bases separately to the amplitude and the unwrapped phase, truncated at a relative
-   Frobenius tolerance (1e-4 for amplitude, 1e-6 for phase).
-4. Interpolate the basis coefficients over the parameter box with an RBF interpolant
-   (thin-plate spline by default). Periodic parameters such as the anomaly enter as (cos, sin).
-5. Validate on held-out points with the white-noise mismatch, L2 error, max phase and
-   amplitude errors, and an aLIGO-weighted mismatch at a chosen total mass.
+## Layout
 
-## First TEOBResumS-Dalí smoke run (CI, 1 Dec 2026)
-
-Setup: q in [1, 2], e0 in [0, 0.1] at M f0 = 0.004, anomaly fixed to pi, no spins, window
-from -2000 M to +50 M. 28 training waveforms (24 Sobol points plus 4 corners) and 8 uniform
-test points.
-
-| Measure | Median | Max |
-|---|---|---|
-| White-noise mismatch | 2.4e-4 | 4.7e-3 |
-| aLIGO mismatch, M = 60 Msun, f_low = 20 Hz | 9.0e-5 | 2.7e-3 |
-
-On the CI runner, TEOBResumS-Dalí takes about 147 ms per waveform and the surrogate about
-0.07 ms, roughly 2000 times faster. This is a smoke test, not a result:
-- There are only 8 test points and the box is small.
-- At 60 Msun the waveforms start at about 23 Hz, so the aLIGO mismatch misses 20 to 23 Hz.
-
-## Baseline results on the toy model (pipeline check only)
-
-Setup: box q in [1, 3], e0 in [0, 0.2] at M f0 = 0.004, anomaly fixed, spins 0, window of
-4000 M. 32 held-out uniform test points. White-noise mismatch:
-
-| Training points | Amp / phase SVD rank | Median mismatch | Max mismatch |
-|---|---|---|---|
-| 68 | 43 / 48 | 4.4e-3 | 6.8e-2 |
-| 132 | 54 / 60 | 3.4e-3 | 6.9e-2 |
-| 260 | 62 / 69 | 2.8e-3 | 1.1e-1 |
-| 516 | 67 / 74 | 4.0e-4 | 2.6e-2 |
-
-One surrogate call takes about 0.2 to 0.3 ms on a laptop CPU.
-
-**What this shows.** The naive amplitude/phase decomposition converges slowly for eccentric
-signals. The error oscillates at the orbital period: when q and e change, the periastron
-bursts move in time relative to merger, and interpolating amplitude(t) directly blurs them
-together. The SVD barely compresses the data (rank about 0.6N). This is the known reason why
-eccentric surrogates split the signal into eccentric harmonics or modulation functions
-(gwharmone, gwNRHME). On a smaller, easier box (q 1 to 2, e up to 0.1, 400 M window, 64
-training points) the same baseline reaches a median mismatch of about 2e-7.
+| Module | Purpose |
+|---|---|
+| `eccsur.generators` | TEOBResumS-Dalí (2,2) generator and Newtonian toy model; peak alignment |
+| `eccsur.eccentricity` | standardised e_gw and mean anomaly from the waveform |
+| `eccsur.sampling` | parameter boxes, Sobol/Halton/LHS designs, periodic and polar (e, l) coordinates |
+| `eccsur.dataset` | aligned waveform sets; relabelling by reference e and l |
+| `eccsur.reduced_basis`, `eccsur.surrogate` | SVD bases for amplitude and phase, quintic-RBF interpolation |
+| `eccsur.metrics`, `eccsur.validate` | white and aLIGO-weighted mismatches, timing, reports |
+| `benchmarks/` | convergence studies, summary plots, `gw_eccentricity` cross-check |
+| `notebooks/colab_teob_dali.ipynb` | the same on Colab |
 
 ## Roadmap
 
-- [x] v0.1: pipeline, toy backend, SVD + RBF baseline, mismatches, CLI, tests, Colab notebook, CI job that builds TEOBResumS-Dalí
-- [x] TEOBResumS-Dalí built from the Dali tag and checked in CI, plus a small smoke surrogate
-- [ ] Full TEOBResumS-Dalí training set (non-spinning, q 1 to 3, e up to 0.2) and a convergence study against the toy numbers above
-- [ ] Better decomposition for eccentric signals: residuals with respect to the quasi-circular waveform, eccentric-harmonic or modulation-function split, or a time variable tied to the orbit
-- [ ] Free mean anomaly; aligned spins (the open gap); then higher modes
-- [ ] Eccentricity defined at a reference frequency with the standardised `gw_eccentricity` definition
-- [ ] Use the surrogate for measurability studies of small (residual) eccentricity: Fisher-matrix first, then Bayesian runs
-- [ ] Compare RBF/GPR with a learned surrogate (neural operator)
+- [x] TEOBResumS-Dalí built and tested in CI; surrogate pipeline with mismatches and benchmarks
+- [x] Reference-time (e, l) labels with the standardised definition, cross-checked against `gw_eccentricity`
+- [x] Non-spinning surrogate: median mismatch about 4e-6 over q 1 to 3, e up to 0.2, free anomaly
+- [ ] Aligned spins to the same accuracy: compress the eccentric modulation (residual with respect to the quasi-circular waveform, eccentric harmonics, modulation functions) and sample more densely
+- [ ] Higher modes
+- [ ] Labels at a reference frequency (for example 10 or 20 Hz) as well as a reference time
+- [ ] Use the surrogate to study how well small eccentricity can be measured: Fisher matrix first, then Bayesian runs (with relative binning or meshfree likelihoods)
+- [ ] Compare with a learned surrogate (neural operator)
 
 ## References (checked on arXiv)
 
-- TEOBResumS eccentric model: Chiaramello & Nagar, arXiv:2001.11736 (PRD 101, 101501); Nagar, Bonino & Rettegno, arXiv:2101.08624 (PRD 103, 104021). Code: https://github.com/teobresums/teobresums (GPL-3.0; not bundled here).
+- TEOBResumS eccentric model: Chiaramello & Nagar, arXiv:2001.11736; Nagar, Bonino & Rettegno, arXiv:2101.08624. Code: https://github.com/teobresums/teobresums (GPL-3.0; not bundled here).
+- Eccentricity definition: Shaikh et al., arXiv:2302.11257; `gw_eccentricity` package.
 - Eccentric surrogates: Islam et al., *gwharmone*, arXiv:2504.12420; Nee et al., *NRSurE_q4NoSpin_22*, arXiv:2510.00106; Islam et al., *gwNRHME*, arXiv:2604.17868.
 - Meshfree interpolation for fast parameter estimation: Sharma, Pathak, Roy & Sengupta, arXiv:2508.04172.
-- Measuring eccentricity: Lower et al., arXiv:1806.05350; Saini, arXiv:2308.07565; Fumagalli et al., arXiv:2405.14945 (PRD 110, 063012).
+- Measuring eccentricity: Lower et al., arXiv:1806.05350; Saini, arXiv:2308.07565; Fumagalli et al., arXiv:2405.14945.
 
 ## License
 
-MIT for this code. TEOBResumS is a separate GPL-3.0 project that you install yourself; this
+MIT for this code. TEOBResumS is a separate GPL-3.0 project that you install yourself. This
 repository does not include or modify its source.

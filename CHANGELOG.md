@@ -15,6 +15,9 @@
 - Benchmarks: convergence studies on TEOBResumS-Dalí (f0 labels, reference labels, aligned
   spins) and a cross-check against `gw_eccentricity`, both run by a manual workflow.
 - CI: newer action versions; the TEOB smoke run uses reference labels.
+- First TEOBResumS-Dalí benchmark (non-spinning, q 1 to 3, e up to 0.2, free anomaly, 441
+  waveforms): median white mismatch 4.1e-6, maximum 5.8e-4. Aligned spins (5-D) reach only
+  8.5e-4 median at about 1800 waveforms, which is still open. Results are in `docs/results/`.
 
 ## 0.1.0 (2026-12-01)
 
