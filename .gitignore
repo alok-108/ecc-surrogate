@@ -11,9 +11,9 @@ venv/
 .env
 
 # Generated data, models and reports (regenerate with the eccsur CLI)
-data/
-models/
-results/
+/data/
+/models/
+/results/
 
 # Private notes (call notes, outreach)
 PRIVATE_*.md
