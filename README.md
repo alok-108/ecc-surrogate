@@ -9,9 +9,9 @@ should help answer is **how well residual eccentricity can be measured** by curr
 future detectors.
 
 > **Status (v0.1, Dec 2026): early prototype.** The full pipeline (generate → reduce → interpolate
-> → validate) runs and is tested, but only with a toy backend so far. The TEOBResumS-Dalí backend
-> is written but has not yet run end to end. All numbers below come from the toy model and
-> say nothing about the physics.
+> → validate) runs and is tested. TEOBResumS-Dalí builds and runs in CI, but so far only a
+> tiny smoke run has been done (see below). The convergence numbers come from the toy model
+> and say nothing about the physics.
 
 ## Why a surrogate
 
@@ -26,7 +26,7 @@ modes is still an open gap.
 
 | Piece | Module | State |
 |---|---|---|
-| TEOBResumS-Dalí (2,2) generator, geometric units, peak-aligned | `eccsur.generators.teob_dali` | written; checked by CI (`teob-dali` job), not run locally yet |
+| TEOBResumS-Dalí (2,2) generator, geometric units, peak-aligned | `eccsur.generators.teob_dali` | working; built from `v1.1.2-Dali` and run in CI (`teob-dali` job) |
 | Toy eccentric inspiral (Kepler orbit + Peters 1964 radiation reaction + Newtonian quadrupole) | `eccsur.generators.toy_newtonian` | working; matches the quadrupole amplitude and Peters inspiral time to about 1e-9 |
 | Parameter space and training design (Sobol, Halton, LHS, corners, periodic anomaly) | `eccsur.sampling` | working |
 | Aligned waveform sets on a common time grid | `eccsur.dataset` | working |
@@ -88,6 +88,22 @@ Swap `--backend toy` for `--backend teob` to use the real model (add `--t-end 50
 5. Validate on held-out points with the white-noise mismatch, L2 error, max phase and
    amplitude errors, and an aLIGO-weighted mismatch at a chosen total mass.
 
+## First TEOBResumS-Dalí smoke run (CI, 1 Dec 2026)
+
+Setup: q in [1, 2], e0 in [0, 0.1] at M f0 = 0.004, anomaly fixed to pi, no spins, window
+from -2000 M to +50 M. 28 training waveforms (24 Sobol points plus 4 corners) and 8 uniform
+test points.
+
+| Measure | Median | Max |
+|---|---|---|
+| White-noise mismatch | 2.4e-4 | 4.7e-3 |
+| aLIGO mismatch, M = 60 Msun, f_low = 20 Hz | 9.0e-5 | 2.7e-3 |
+
+On the CI runner, TEOBResumS-Dalí takes about 147 ms per waveform and the surrogate about
+0.07 ms, roughly 2000 times faster. This is a smoke test, not a result:
+- There are only 8 test points and the box is small.
+- At 60 Msun the waveforms start at about 23 Hz, so the aLIGO mismatch misses 20 to 23 Hz.
+
 ## Baseline results on the toy model (pipeline check only)
 
 Setup: box q in [1, 3], e0 in [0, 0.2] at M f0 = 0.004, anomaly fixed, spins 0, window of
@@ -113,7 +129,8 @@ training points) the same baseline reaches a median mismatch of about 2e-7.
 ## Roadmap
 
 - [x] v0.1: pipeline, toy backend, SVD + RBF baseline, mismatches, CLI, tests, Colab notebook, CI job that builds TEOBResumS-Dalí
-- [ ] First real TEOBResumS-Dalí training set (non-spinning, q 1 to 3, e up to 0.2) and a convergence study against the toy numbers above
+- [x] TEOBResumS-Dalí built from the Dali tag and checked in CI, plus a small smoke surrogate
+- [ ] Full TEOBResumS-Dalí training set (non-spinning, q 1 to 3, e up to 0.2) and a convergence study against the toy numbers above
 - [ ] Better decomposition for eccentric signals: residuals with respect to the quasi-circular waveform, eccentric-harmonic or modulation-function split, or a time variable tied to the orbit
 - [ ] Free mean anomaly; aligned spins (the open gap); then higher modes
 - [ ] Eccentricity defined at a reference frequency with the standardised `gw_eccentricity` definition
