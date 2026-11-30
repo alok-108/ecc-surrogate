@@ -37,7 +37,7 @@ class Surrogate:
 
     @classmethod
     def fit(cls, train: WaveformSet, amp_rtol: float = 1e-4, phase_rtol: float = 1e-6,
-            kernel: str = "thin_plate_spline", degree: int | None = None,
+            kernel: str = "quintic", degree: int | None = None,
             smoothing: float = 0.0, epsilon: float | None = None,
             neighbors: int | None = None, max_rank: int | None = None) -> "Surrogate":
         amp_basis = SVDBasis.fit(train.amp, amp_rtol, max_rank)

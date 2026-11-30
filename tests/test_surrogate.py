@@ -109,5 +109,56 @@ def test_cli_end_to_end(tmp_path):
                  "--json", str(report)]) == 0
     rep = json.loads(report.read_text())
     assert rep["n_test"] == 5
-    assert {"mismatch_white", "mismatch_psd", "l2_error"} <= set(rep["summary"])
+    assert {"mismatch_white", "mismatch_psd_60Msun", "l2_error"} <= set(rep["summary"])
     assert rep["timing"]["speedup_single_call"] > 0
+
+
+def test_polar_features_collapse_at_zero_eccentricity_and_wrap_the_angle():
+    sp = ParamSpace({"q": (1, 3), "ecc": (0, 0.2), "anomaly": (0, 2 * np.pi)}, polar=("ecc", "anomaly"))
+    f = sp.features(np.array([[2.0, 0.0, 0.3], [2.0, 0.0, 5.0], [2.0, 0.1, 1.0], [2.0, 0.1, 1.0 + 2 * np.pi]]))
+    assert f.shape == (4, 3)
+    np.testing.assert_allclose(f[0], f[1])  # anomaly is irrelevant at e = 0
+    np.testing.assert_allclose(f[2], f[3])  # and periodic
+    assert sp.contains(np.array([[2.0, 0.1, 7.0]]))[0]
+    assert not sp.contains(np.array([[2.0, 0.25, 1.0]]))[0]
+    assert ParamSpace.from_json(sp.to_json()).polar == ("ecc", "anomaly")
+
+
+@pytest.fixture(scope="module")
+def ref_sets():
+    """Labels are measured at t_ref = -600 M (window start), the anomaly is free."""
+    gen = ParamSpace({"q": (1.0, 2.0), "ecc": (0.0, 0.2), "anomaly": (0.0, 2 * np.pi)},
+                     {"chi1": 0.0, "chi2": 0.0}, periodic=("anomaly",))
+    grid = time_grid(-600.0, 0.0, 1.0)
+    kw = {"f0": 0.008, "dt": 0.5}
+    ref = {"t_ref": -600.0, "method": "residual_frequency"}
+    Xtr = gen.sample(150, "sobol", seed=1, include_corners=True)
+    Xtr = np.vstack([Xtr, [[1.0, 0.0, 0.0], [1.5, 0.0, 0.0], [2.0, 0.0, 0.0]]])
+    train = generate_set(gen, Xtr, "toy", grid, kw, verbose=False, reference=ref, ecc_max=0.15)
+    test = generate_set(gen, gen.sample(20, "uniform", seed=5), "toy", grid, kw, verbose=False,
+                        reference=ref, ecc_max=0.14)
+    return train, test
+
+
+def test_reference_mode_relabels_with_measured_parameters(ref_sets):
+    train, _ = ref_sets
+    assert train.space.names == ("q", "ecc", "anomaly")
+    assert train.space.polar == ("ecc", "anomaly")
+    assert train.params[:, 1].max() <= 0.15
+    assert np.any(train.params[:, 1] == 0.0)  # the explicit circular points
+    assert train.meta["reference"]["t_ref"] == -600.0
+    assert len(train.meta["gen_params"]) == len(train)
+
+
+def test_reference_mode_surrogate_accuracy(ref_sets):
+    train, test = ref_sets
+    sur = Surrogate.fit(train)
+    amp, phase = sur.evaluate(test.params)
+    mm = [mismatch_white(test.amp[i] * np.exp(-1j * test.phase[i]), amp[i] * np.exp(-1j * phase[i]))
+          for i in range(len(test))]
+    # 3-D box with a free anomaly on the toy model; measured median ~5e-8, max ~4e-6.
+    # Guards against regressions only.
+    assert np.median(mm) < 1e-6
+    assert np.max(mm) < 1e-4
+    w = sur(q=1.4, ecc=0.05, anomaly=2.0)
+    assert w.params["ecc"] == 0.05 and np.isfinite(w.amp).all()

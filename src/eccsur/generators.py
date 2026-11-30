@@ -46,6 +46,7 @@ class Waveform:
     phase: np.ndarray
     t_ref: float = 0.0  # alignment time: amplitude peak (teob) or end of inspiral (toy)
     params: dict = field(default_factory=dict)
+    dyn: dict | None = None  # optional orbital variables on the same grid (toy: e, mean_anomaly)
 
     @property
     def h22(self) -> np.ndarray:
@@ -152,7 +153,8 @@ def toy_newtonian(
     phase = 2.0 * orb_phase - np.unwrap(np.angle(c))
 
     params = dict(q=q, ecc=ecc, anomaly=anomaly, chi1=chi1, chi2=chi2, f0=f0)
-    return Waveform(t, amp, phase, t_ref=t_end, params=params)
+    dyn = {"e": e, "mean_anomaly": mean_anom, "a": a}
+    return Waveform(t, amp, phase, t_ref=t_end, params=params, dyn=dyn)
 
 
 # -------------------------------------------------------------------------- teob

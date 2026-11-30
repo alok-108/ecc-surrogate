@@ -14,8 +14,8 @@ jobs:
       matrix:
         python-version: ["3.11", "3.12"]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python-version }}
       - name: Install
@@ -31,8 +31,8 @@ jobs:
     env:
       TEOB_TAG: v1.1.2-Dali
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - name: Install GSL
@@ -48,14 +48,13 @@ jobs:
         run: pytest -m teob -rs
       - name: Small TEOB surrogate smoke run
         run: |
-          eccsur generate --backend teob --bound q 1 2 --bound ecc 0 0.1 --fix chi1 0 --fix chi2 0 \
-            --fix anomaly 3.141592653589793 --n 24 --corners --t-start -2000 --t-end 50 --out data/train.npz
-          eccsur generate --backend teob --bound q 1 2 --bound ecc 0 0.1 --fix chi1 0 --fix chi2 0 \
-            --fix anomaly 3.141592653589793 --n 8 --method uniform --seed 3 --t-start -2000 --t-end 50 \
-            --skip-ecc-check --out data/test.npz
+          BOX="--backend teob --bound q 1 2 --bound ecc 0 0.15 --bound anomaly 0 6.283185307179586 --periodic anomaly \
+            --fix chi1 0 --fix chi2 0 --t-start -2000 --t-end 50 --reference-time -2000 --ecc-max 0.1 --skip-ecc-check"
+          eccsur generate $BOX --n 48 --corners --out data/train.npz
+          eccsur generate $BOX --n 12 --method uniform --seed 3 --circular-fraction 0 --out data/test.npz
           eccsur build --train data/train.npz --out models/sur.npz
           eccsur validate --model models/sur.npz --test data/test.npz --total-mass 60 --json results/ci_teob.json
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: teob-smoke-report
           path: results/ci_teob.json

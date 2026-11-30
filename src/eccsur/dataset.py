@@ -10,6 +10,7 @@ from pathlib import Path
 
 import numpy as np
 
+from .eccentricity import measure
 from .generators import Waveform, generate
 from .sampling import ParamSpace
 
@@ -53,26 +54,52 @@ class WaveformSet:
             return cls(space, z["params"], z["t"], z["amp"], z["phase"], meta)
 
 
+def reference_values(backend: str, pars: dict, wf: Waveform, reference: dict) -> tuple[float, float]:
+    """Eccentricity and mean anomaly of ``wf`` at ``reference['t_ref']`` (in M, from alignment)."""
+    if pars.get("ecc", 0.0) == 0.0:
+        return 0.0, 0.0  # quasi-circular: no eccentricity, anomaly irrelevant
+    method = reference.get("method", "residual_frequency")
+    circ_t = circ_phase = None
+    if method == "residual_frequency":
+        circ = generate(backend, **{**pars, "ecc": 0.0})
+        circ_t, circ_phase = circ.t - circ.t_ref, circ.phase
+    e, ell = measure(wf.t - wf.t_ref, wf.phase, reference["t_ref"], method, circ_t, circ_phase,
+                     t_max=reference.get("t_max", -50.0))
+    return float(e[0]), float(ell[0])
+
+
 def _one(args):
-    backend, pars, t_grid = args
+    """Returns (waveform, reference labels, error, seconds spent in the waveform model call)."""
+    backend, pars, t_grid, reference = args
     t0 = time.perf_counter()
+    gen_seconds = float("nan")
     try:
-        wf = generate(backend, **pars).resample(t_grid)
+        raw = generate(backend, **pars)
+        gen_seconds = time.perf_counter() - t0  # model cost only, not labelling or resampling
+        ref = reference_values(backend, pars, raw, reference) if reference else None
+        wf = raw.resample(t_grid)
     except Exception as exc:  # keep going; one bad point should not kill a long run
-        return None, f"{type(exc).__name__}: {exc}", time.perf_counter() - t0
-    return wf, None, time.perf_counter() - t0
+        return None, None, f"{type(exc).__name__}: {exc}", gen_seconds
+    return wf, ref, None, gen_seconds
 
 
 def generate_set(space: ParamSpace, X: np.ndarray, backend: str, t_grid: np.ndarray,
-                 gen_kwargs: dict | None = None, n_jobs: int = 1,
-                 verbose: bool = True) -> WaveformSet:
+                 gen_kwargs: dict | None = None, n_jobs: int = 1, verbose: bool = True,
+                 reference: dict | None = None, ecc_max: float | None = None) -> WaveformSet:
     """Run the generator at every row of ``X`` and resample onto ``t_grid``.
+
+    Without ``reference`` the set is labelled by the generator inputs (``space``). With
+    ``reference = {"t_ref": -4000.0, "method": "residual_frequency"}``, each waveform's
+    eccentricity and mean anomaly are measured at t_ref (see ``eccsur.eccentricity``). These
+    measured values replace the generator's ``ecc`` and ``anomaly`` as labels, and the
+    returned set uses a polar (ecc, anomaly) parameter space. Points with a measured
+    eccentricity above ``ecc_max`` are dropped.
 
     Failed points are dropped and listed in ``meta["failed"]``.
     """
     X = np.atleast_2d(X)
     gen_kwargs = dict(gen_kwargs or {})
-    jobs = [(backend, {**gen_kwargs, **p}, t_grid) for p in space.as_dicts(X)]
+    jobs = [(backend, {**gen_kwargs, **p}, t_grid, reference) for p in space.as_dicts(X)]
 
     if n_jobs > 1:
         with ProcessPoolExecutor(max_workers=n_jobs) as pool:
@@ -84,17 +111,22 @@ def generate_set(space: ParamSpace, X: np.ndarray, backend: str, t_grid: np.ndar
             if verbose and (k + 1) % max(1, len(jobs) // 10) == 0:
                 print(f"  generated {k + 1}/{len(jobs)}", flush=True)
 
-    keep, amps, phases, times, failed = [], [], [], [], []
-    for i, (wf, err, sec) in enumerate(results):
+    keep, refs, amps, phases, times, failed = [], [], [], [], [], []
+    n_out_of_box = 0
+    for i, (wf, ref, err, sec) in enumerate(results):
         times.append(sec)
         if wf is None:
             failed.append({"params": jobs[i][1], "error": err})
             continue
+        if ref is not None and ecc_max is not None and ref[0] > ecc_max:
+            n_out_of_box += 1
+            continue
         keep.append(i)
+        refs.append(ref)
         amps.append(wf.amp)
         phases.append(wf.phase)
     if not keep:
-        raise RuntimeError(f"every waveform failed; first error: {failed[0]['error']}")
+        raise RuntimeError("no usable waveforms" + (f"; first error: {failed[0]['error']}" if failed else ""))
     if verbose and failed:
         print(f"  {len(failed)} of {len(jobs)} points failed (see meta['failed'])")
 
@@ -102,8 +134,32 @@ def generate_set(space: ParamSpace, X: np.ndarray, backend: str, t_grid: np.ndar
         "backend": backend,
         "gen_kwargs": gen_kwargs,
         "failed": failed,
-        "gen_seconds_mean": float(np.mean(times)),
-        "gen_seconds_median": float(np.median(times)),
+        "gen_seconds_mean": float(np.nanmean(times)),
+        "gen_seconds_median": float(np.nanmedian(times)),
     }
-    return WaveformSet(space, X[keep], np.asarray(t_grid, float), np.array(amps),
-                       np.array(phases), meta)
+    if reference is None:
+        return WaveformSet(space, X[keep], np.asarray(t_grid, float), np.array(amps),
+                           np.array(phases), meta)
+
+    # Relabel by the measured reference eccentricity and anomaly.
+    ecc_ref = np.array([r[0] for r in refs])
+    ell_ref = np.array([r[1] for r in refs])
+    other = [n for n in space.names if n not in ("ecc", "anomaly")]
+    bounds = {n: space.bounds[n] for n in other}
+    bounds["ecc"] = (0.0, float(ecc_max) if ecc_max is not None else float(ecc_ref.max()))
+    bounds["anomaly"] = (0.0, 2.0 * np.pi)
+    fixed = {k: v for k, v in space.fixed.items() if k not in ("ecc", "anomaly")}
+    ref_space = ParamSpace(bounds, fixed, tuple(p for p in space.periodic if p in other),
+                           polar=("ecc", "anomaly"))
+    cols = [X[keep, space.names.index(n)] for n in other] + [ecc_ref, ell_ref]
+    meta.update({
+        "reference": dict(reference),
+        "gen_space": space.to_json(),
+        "gen_params": X[keep].tolist(),
+        "n_out_of_box": n_out_of_box,
+    })
+    if verbose:
+        print(f"  measured at t_ref = {reference['t_ref']} M: ecc in [{ecc_ref.min():.4f}, "
+              f"{ecc_ref.max():.4f}]; {n_out_of_box} points above ecc_max dropped")
+    return WaveformSet(ref_space, np.column_stack(cols), np.asarray(t_grid, float),
+                       np.array(amps), np.array(phases), meta)

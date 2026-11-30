@@ -16,9 +16,18 @@ def _stats(values: list[float]) -> dict:
     return {"median": float(np.median(v)), "p95": float(np.percentile(v, 95)), "max": float(v.max())}
 
 
-def validate(sur: Surrogate, test: WaveformSet, total_mass: float | None = None,
+def _mass_key(m: float) -> str:
+    return f"mismatch_psd_{m:g}Msun"
+
+
+def validate(sur: Surrogate, test: WaveformSet, total_mass=None,
              f_low: float = 20.0, psd=aligo_psd_analytic) -> dict:
-    """Per-point errors plus a summary. PSD mismatch is only computed if ``total_mass`` is given."""
+    """Per-point errors plus a summary.
+
+    ``total_mass`` (one value or a list, in Msun) turns on the PSD-weighted mismatch, reported
+    as ``mismatch_psd_<M>Msun`` for each mass.
+    """
+    masses = [] if total_mass is None else [float(m) for m in np.atleast_1d(total_mass)]
     if len(sur.t) != len(test.t) or not np.allclose(sur.t, test.t):
         raise ValueError("test set and surrogate use different time grids")
     if test.space.names != sur.space.names:
@@ -48,8 +57,8 @@ def validate(sur: Surrogate, test: WaveformSet, total_mass: float | None = None,
             "max_abs_phase_err": float(np.max(np.abs(phase[i] - test.phase[i]))),
             "max_rel_amp_err": float(np.max(np.abs(amp[i] - test.amp[i])) / np.max(test.amp[i])),
         }
-        if total_mass is not None:
-            row["mismatch_psd"] = mismatch_psd(h_true, h_sur, dt, total_mass, f_low=f_low, psd=psd)
+        for m in masses:
+            row[_mass_key(m)] = mismatch_psd(h_true, h_sur, dt, m, f_low=f_low, psd=psd)
         rows.append(row)
 
     metrics = [k for k in rows[0] if k != "params"]
@@ -78,15 +87,19 @@ def validate(sur: Surrogate, test: WaveformSet, total_mass: float | None = None,
         report["timing"]["speedup_single_call"] = gen / single_seconds
     if test.meta.get("backend") == "toy":
         report["notes"].append("Toy backend: these numbers test the pipeline, not the physics.")
-    if total_mass is not None:
-        f_start = start_frequency_hz(test.phase[0], test.t, total_mass)
-        report["psd"] = {"total_mass": total_mass, "f_low": f_low, "f_start_hz": f_start}
-        if f_start > f_low:
-            report["notes"].append(
-                f"Waveforms start at about {f_start:.1f} Hz, above f_low = {f_low} Hz at "
-                f"M = {total_mass} Msun, so the PSD mismatch misses part of the band. "
-                "Use a longer time window or a larger total mass."
-            )
+    if "reference" in test.meta:
+        report["reference"] = test.meta["reference"]
+    if masses:
+        f_start = {m: max(start_frequency_hz(test.phase[i], test.t, m) for i in range(len(test)))
+                   for m in masses}
+        report["psd"] = {"masses": masses, "f_low": f_low,
+                         "max_f_start_hz": {f"{m:g}": f for m, f in f_start.items()}}
+        for m, f in f_start.items():
+            if f > f_low:
+                report["notes"].append(
+                    f"At M = {m:g} Msun some waveforms start at {f:.1f} Hz, above f_low = {f_low} Hz, "
+                    "so the PSD mismatch misses part of the band. Use a longer window or a larger mass."
+                )
     return report
 
 

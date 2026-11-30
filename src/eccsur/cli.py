@@ -34,10 +34,19 @@ def cmd_generate(args) -> None:
         if not args.skip_ecc_check:
             check_eccentric_support(args.f0)
     t = time_grid(args.t_start, args.t_end, args.dt)
+    reference = None
+    if args.reference_time is not None:
+        reference = {"t_ref": args.reference_time, "method": args.ecc_method}
+        if args.circular_fraction > 0:  # explicit e = 0 points anchor the centre of the (e, l) disk
+            n_circ = max(2, int(round(args.circular_fraction * len(X))))
+            Xc = space.sample(n_circ, "sobol", (args.seed or 0) + 1000)
+            Xc[:, space.names.index("ecc")] = 0.0
+            X = np.vstack([X, Xc])
     print(f"Generating {len(X)} {args.backend} waveforms over {space.names} "
           f"({len(t)} samples, dt={args.dt} M)")
     t0 = time.perf_counter()
-    ws = generate_set(space, X, args.backend, t, gen_kwargs, n_jobs=args.jobs)
+    ws = generate_set(space, X, args.backend, t, gen_kwargs, n_jobs=args.jobs,
+                      reference=reference, ecc_max=args.ecc_max)
     ws.meta.update({"method": args.method, "seed": args.seed, "corners": args.corners})
     ws.save(args.out)
     print(f"Saved {len(ws)} waveforms to {args.out} in {time.perf_counter() - t0:.1f} s "
@@ -102,6 +111,15 @@ def build_parser() -> argparse.ArgumentParser:
     g.add_argument("--t-end", type=float, default=0.0)
     g.add_argument("--dt", type=float, default=1.0)
     g.add_argument("--jobs", type=int, default=1)
+    g.add_argument("--reference-time", type=float, default=None,
+                   help="label waveforms by ecc and mean anomaly measured at this time (M) "
+                        "instead of the generator inputs; recommended: the window start")
+    g.add_argument("--ecc-method", choices=["residual_frequency", "frequency"],
+                   default="residual_frequency")
+    g.add_argument("--ecc-max", type=float, default=None,
+                   help="drop points whose measured reference eccentricity is above this")
+    g.add_argument("--circular-fraction", type=float, default=0.05,
+                   help="with --reference-time: extra share of e = 0 points")
     g.add_argument("--out", required=True)
     g.set_defaults(func=cmd_generate)
 
@@ -109,7 +127,7 @@ def build_parser() -> argparse.ArgumentParser:
     b.add_argument("--train", required=True)
     b.add_argument("--amp-rtol", type=float, default=1e-4)
     b.add_argument("--phase-rtol", type=float, default=1e-6)
-    b.add_argument("--kernel", default="thin_plate_spline")
+    b.add_argument("--kernel", default="quintic")
     b.add_argument("--degree", type=int, default=None)
     b.add_argument("--smoothing", type=float, default=0.0)
     b.add_argument("--epsilon", type=float, default=None)
@@ -121,7 +139,8 @@ def build_parser() -> argparse.ArgumentParser:
     v = sub.add_parser("validate", help="compare a surrogate with a held-out test set")
     v.add_argument("--model", required=True)
     v.add_argument("--test", required=True)
-    v.add_argument("--total-mass", type=float, default=None, help="Msun, enables PSD mismatch")
+    v.add_argument("--total-mass", type=float, nargs="+", default=None,
+                   help="one or more total masses in Msun; enables the PSD mismatch")
     v.add_argument("--f-low", type=float, default=20.0)
     v.add_argument("--json", default=None)
     v.add_argument("--plot", default=None)
