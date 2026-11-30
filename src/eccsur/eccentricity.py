@@ -95,6 +95,10 @@ def measure(t, phase, t_eval, method="frequency", circ_t=None, circ_phase=None,
     w_p = _through(t_p, w(t_p))(t_eval)
     w_a = _through(t_a, w(t_a))(t_eval)
     e_w = (np.sqrt(w_p) - np.sqrt(w_a)) / (np.sqrt(w_p) + np.sqrt(w_a))
+    if np.any(e_w < 0):
+        # omega at "pericentres" below omega at "apocentres": the extrema are not tracking the
+        # orbit (eccentricity too small for this method / data). Refuse rather than mislabel.
+        raise EccentricityError(f"negative e_omega22 ({e_w.min():.2e}); extrema are unreliable here")
     psi = np.arctan2(1.0 - e_w**2, 2.0 * e_w)
     e_gw = np.cos(psi / 3.0) - np.sqrt(3.0) * np.sin(psi / 3.0)
 

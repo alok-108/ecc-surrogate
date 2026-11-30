@@ -4,12 +4,18 @@ name: Benchmark (TEOBResumS-Dali)
 #   gh workflow run benchmark.yml
 on:
   workflow_dispatch:
+    inputs:
+      only_crosscheck:
+        description: "Run only the gw_eccentricity cross-check (fast)"
+        type: boolean
+        default: false
 
 env:
   TEOB_TAG: v1.1.2-Dali
 
 jobs:
   convergence:
+    if: ${{ !inputs.only_crosscheck }}
     runs-on: ubuntu-latest
     timeout-minutes: 120
     strategy:
@@ -63,7 +69,7 @@ jobs:
 
   summary:
     needs: convergence
-    if: always()
+    if: ${{ always() && !inputs.only_crosscheck }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7

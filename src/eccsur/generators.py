@@ -168,12 +168,21 @@ def teob_available() -> bool:
     return True
 
 
-def _refine_peak(t: np.ndarray, amp: np.ndarray) -> float:
+def _refine_peak(t: np.ndarray, amp: np.ndarray, half_width: int = 4) -> float:
+    """Sub-sample time of the amplitude maximum (root of a local cubic spline's derivative).
+
+    Alignment errors become phase noise across the training set, so the peak is located from
+    9 samples instead of a 3-point parabola.
+    """
     i = int(np.argmax(amp))
-    if i == 0 or i == len(amp) - 1:
+    lo, hi = max(0, i - half_width), min(len(t), i + half_width + 1)
+    if hi - lo < 4:
         return float(t[i])
-    c2, c1, _ = np.polyfit(t[i - 1 : i + 2], amp[i - 1 : i + 2], 2)
-    return float(-c1 / (2.0 * c2)) if c2 < 0 else float(t[i])
+    spline = CubicSpline(t[lo:hi], amp[lo:hi])
+    roots = spline.derivative().roots(extrapolate=False)
+    if len(roots) == 0:
+        return float(t[i])
+    return float(roots[np.argmax(spline(roots))])
 
 
 def teob_dali(

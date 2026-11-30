@@ -53,15 +53,30 @@ def main(out_path: str) -> int:
         l_ref = float(np.atleast_1d(res["mean_anomaly"])[0])
         de = abs(e_ours[0] - e_ref) / max(e_ref, 1e-12)
         dl = abs(np.angle(np.exp(1j * (l_ours[0] - l_ref))))
-        ok = de < 1e-2 and dl < 0.05
+        ok = bool(de < 1e-2 and dl < 0.05)
         bad += not ok
         rows.append({"q": q, "e0": e0, "chi1": c1, "chi2": c2, "e_eccsur": float(e_ours[0]),
-                     "e_gw_eccentricity": e_ref, "rel_diff_e": de, "l_eccsur": float(l_ours[0]),
-                     "l_gw_eccentricity": l_ref, "abs_diff_l": dl, "ok": ok})
+                     "e_gw_eccentricity": e_ref, "rel_diff_e": float(de), "l_eccsur": float(l_ours[0]),
+                     "l_gw_eccentricity": l_ref, "abs_diff_l": float(dl), "ok": ok})
         print(f"q={q} e0={e0} chi=({c1},{c2}): e {e_ours[0]:.6f} vs {e_ref:.6f} (rel {de:.1e}), "
               f"l {l_ours[0]:.4f} vs {l_ref:.4f} (diff {dl:.1e}) {'OK' if ok else 'DIFF'}")
+    # Continuity diagnostic: does the eccentric code path tend to the ecc = 0 waveform as e0 -> 0?
+    # (Not a pass/fail check; it tells how the surrogate should treat the e = 0 anchor points.)
+    from eccsur.metrics import mismatch_white
+
+    continuity = []
+    for q in (1.0, 2.5):
+        c = teob_dali(q=q, ecc=0.0)
+        grid = np.arange(-4000.0, 50.0, 1.0)
+        hc = c.resample(grid).h22
+        for e0 in (1e-5, 1e-4, 1e-3, 1e-2):
+            he = teob_dali(q=q, ecc=e0).resample(grid).h22
+            mm = mismatch_white(hc, he)
+            continuity.append({"q": q, "e0": e0, "mismatch_vs_ecc0": float(mm)})
+            print(f"continuity q={q} e0={e0:.0e}: mismatch vs ecc=0 waveform {mm:.2e}")
+
     with open(out_path, "w") as f:
-        json.dump({"t_ref": T_REF, "rows": rows}, f, indent=2)
+        json.dump({"t_ref": T_REF, "rows": rows, "continuity": continuity}, f, indent=2)
     return 1 if bad else 0
 
 
