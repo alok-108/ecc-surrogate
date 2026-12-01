@@ -133,7 +133,7 @@ def ref_sets():
     kw = {"f0": 0.008, "dt": 0.5}
     ref = {"t_ref": -600.0, "method": "residual_frequency"}
     Xtr = gen.sample(150, "sobol", seed=1, include_corners=True)
-    Xtr = np.vstack([Xtr, [[1.0, 0.0, 0.0], [1.5, 0.0, 0.0], [2.0, 0.0, 0.0]]])
+    Xtr = np.vstack([Xtr, [[1.25, 0.0, 0.0], [1.5, 0.0, 0.0], [1.75, 0.0, 0.0]]])
     train = generate_set(gen, Xtr, "toy", grid, kw, verbose=False, reference=ref, ecc_max=0.15)
     test = generate_set(gen, gen.sample(20, "uniform", seed=5), "toy", grid, kw, verbose=False,
                         reference=ref, ecc_max=0.14)

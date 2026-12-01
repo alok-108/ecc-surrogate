@@ -60,5 +60,6 @@ def test_teob_higher_modes_and_polarizations_match_eobrun():
     keep = np.concatenate([[True], np.diff(t_raw) > 0])
     hp_teob = np.asarray(hp_raw, dtype=float)[keep]
     hc_teob = np.asarray(hc_raw, dtype=float)[keep]
-    np.testing.assert_allclose(hp_our, hp_teob, rtol=1e-10, atol=1e-12)
-    np.testing.assert_allclose(hc_our, hc_teob, rtol=1e-10, atol=1e-12)
+    # TEOBResumS geometric units uses amplitude_prefactor = -1 in compute_hpc.
+    np.testing.assert_allclose(-hp_our, hp_teob, rtol=1e-10, atol=1e-12)
+    np.testing.assert_allclose(-hc_our, hc_teob, rtol=1e-10, atol=1e-12)
