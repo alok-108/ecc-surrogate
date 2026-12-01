@@ -163,6 +163,17 @@ class Surrogate:
             return ((2, 2),)
         return ((2, 2),) + tuple(self.hm_bases.keys())
 
+    def empirical_nodes(self) -> dict[str, np.ndarray]:
+        """DEIM/EIM empirical time nodes (in M) for the (2,2) amplitude and phase bases."""
+        eim_amp = self.amp_basis.empirical_interpolant()
+        eim_phase = self.phase_basis.empirical_interpolant()
+        return {
+            "amp_indices": eim_amp.nodes,
+            "amp_times": self.t[eim_amp.nodes],
+            "phase_indices": eim_phase.nodes,
+            "phase_times": self.t[eim_phase.nodes],
+        }
+
     def _features(self, X: np.ndarray) -> np.ndarray:
         return self.space.features(X, spin_basis=self.feature_opts["spin_basis"],
                                    scales=self.feature_opts["scales"])

@@ -1,6 +1,11 @@
 """eccsur: fast surrogates for eccentric binary-black-hole waveforms (TEOBResumS-Dalí)."""
 
 from .adaptive import propose_points, refine_dataset
+from .bilby_plugin import (
+    eccsur_frequency_domain_source_model,
+    eccsur_time_domain_source_model,
+    make_bilby_waveform_generator,
+)
 from .dataset import WaveformSet, generate_set, time_grid
 from .eccentricity import evolve_ecc_peters, measure as measure_eccentricity, measure_at_frequency
 from .generators import Waveform, generate, teob_available, teob_dali, toy_newtonian
@@ -34,21 +39,25 @@ from .modes import (
     synthesize_polarizations,
     to_coorbital,
 )
-from .reduced_basis import SVDBasis
+from .neural import FNOSurrogate, NeuralSurrogate, RandomFourierSurrogate, torch_available
+from .reduced_basis import EmpiricalInterpolant, SVDBasis
 from .sampling import ParamSpace
 from .surrogate import Surrogate
 from .validate import validate
 
-__version__ = "0.4.0"
+__version__ = "1.0.0"
 
 __all__ = [
-    "DEFAULT_MODES", "DETECTORS", "FisherResult", "FrequencyDomainLikelihood", "ParamSpace",
+    "DEFAULT_MODES", "DETECTORS", "EmpiricalInterpolant", "FNOSurrogate", "FisherResult",
+    "FrequencyDomainLikelihood", "NeuralSurrogate", "ParamSpace", "RandomFourierSurrogate",
     "RelativeBinningLikelihood", "STANDARD_HIGHER_MODES", "SVDBasis", "Surrogate", "Waveform",
     "WaveformSet", "aligo_psd_analytic", "aplus_psd", "ce_psd", "cutler_vallisneri_bias",
-    "distinguishability_threshold", "et_d_psd", "evolve_ecc_peters", "fisher_analysis",
+    "distinguishability_threshold", "eccsur_frequency_domain_source_model",
+    "eccsur_time_domain_source_model", "et_d_psd", "evolve_ecc_peters", "fisher_analysis",
     "from_coorbital", "generate", "generate_set", "get_psd", "k_to_mode", "l2_error",
-    "measure_at_frequency", "measure_eccentricity", "mismatch_psd", "mismatch_real_psd",
-    "mismatch_white", "mode_to_k", "parse_modes", "propose_points", "refine_dataset",
-    "sample_posterior", "spin_weighted_ylm", "synthesize_polarizations", "teob_available",
-    "teob_dali", "time_grid", "to_coorbital", "toy_newtonian", "validate",
+    "make_bilby_waveform_generator", "measure_at_frequency", "measure_eccentricity",
+    "mismatch_psd", "mismatch_real_psd", "mismatch_white", "mode_to_k", "parse_modes",
+    "propose_points", "refine_dataset", "sample_posterior", "spin_weighted_ylm",
+    "synthesize_polarizations", "teob_available", "teob_dali", "time_grid", "to_coorbital",
+    "torch_available", "toy_newtonian", "validate",
 ]

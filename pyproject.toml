@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "ecc-surrogate"
-version = "0.4.0"
-description = "Fast surrogate models for eccentric binary-black-hole waveforms (TEOBResumS-Dali)"
+version = "1.0.0"
+description = "Fast multi-mode aligned-spin surrogates and residual-eccentricity PE tools for TEOBResumS-Dali"
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
@@ -13,7 +13,7 @@ requires-python = ">=3.10"
 authors = [{ name = "Alok Pandey" }]
 keywords = ["gravitational-waves", "eccentricity", "surrogate-model", "reduced-order-model", "effective-one-body"]
 classifiers = [
-  "Development Status :: 3 - Alpha",
+  "Development Status :: 4 - Beta",
   "Intended Audience :: Science/Research",
   "Programming Language :: Python :: 3",
   "Topic :: Scientific/Engineering :: Astronomy",
@@ -23,6 +23,9 @@ dependencies = ["numpy>=1.24", "scipy>=1.10"]
 
 [project.optional-dependencies]
 plot = ["matplotlib>=3.7"]
+ml = ["torch>=2.1"]
+pe = ["bilby>=2.2"]
+nr = ["sxs>=2024.0"]
 dev = ["pytest>=7.4", "matplotlib>=3.7"]
 
 [project.scripts]
