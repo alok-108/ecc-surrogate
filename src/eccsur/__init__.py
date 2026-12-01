@@ -41,7 +41,7 @@ from .modes import (
 )
 from .neural import FNOSurrogate, NeuralSurrogate, RandomFourierSurrogate, torch_available
 from .reduced_basis import EmpiricalInterpolant, SVDBasis
-from .sampling import ParamSpace
+from .sampling import ParamSpace, peters_flux_enhancement
 from .surrogate import Surrogate
 from .validate import validate
 
@@ -57,7 +57,7 @@ __all__ = [
     "from_coorbital", "generate", "generate_set", "get_psd", "k_to_mode", "l2_error",
     "make_bilby_waveform_generator", "measure_at_frequency", "measure_eccentricity",
     "mismatch_psd", "mismatch_real_psd", "mismatch_white", "mode_to_k", "parse_modes",
-    "propose_points", "refine_dataset", "sample_posterior", "spin_weighted_ylm",
+    "peters_flux_enhancement", "propose_points", "refine_dataset", "sample_posterior", "spin_weighted_ylm",
     "synthesize_polarizations", "teob_available", "teob_dali", "time_grid", "to_coorbital",
     "torch_available", "toy_newtonian", "validate",
 ]

@@ -87,23 +87,38 @@ def tune_scales(F: np.ndarray, groups: np.ndarray, Y: np.ndarray, weights: np.nd
     """
     if kernel not in _POLYHARMONIC:
         raise ValueError(f"scale tuning supports {sorted(_POLYHARMONIC)}, not {kernel!r}")
+    # Drop near-coincident nodes (e.g. repeated e = 0 anchors) before LOO inversion.
+    keep = thin_points(F, 1e-4)
+    if len(keep) >= 2 * (F.shape[1] + 2):
+        F, Y = F[keep], Y[keep]
     rng = np.random.default_rng(seed)
     idx = np.sort(rng.choice(len(F), max_points, replace=False)) if len(F) > max_points else np.arange(len(F))
     F, Y = F[idx], Y[idx]
     n_groups = int(groups.max()) + 1
 
     def objective(log_s):
-        E = loo_errors(F * np.exp(log_s[groups]), Y, kernel)
-        return float(np.log(np.mean(np.sum(E**2 * weights, axis=1))))
+        log_s = np.clip(log_s - np.mean(log_s), -5.0, 5.0)
+        try:
+            E = loo_errors(F * np.exp(log_s[groups]), Y, kernel)
+        except np.linalg.LinAlgError:
+            return 1e9
+        val = float(np.mean(np.sum(E**2 * weights, axis=1)))
+        return float(np.log(val)) if (np.isfinite(val) and val > 0.0) else 1e9
 
     x0 = np.zeros(n_groups)
     f0 = objective(x0)
     if n_groups == 1:  # nothing to tune: polyharmonic interpolation ignores a uniform scale
         return np.ones(len(groups)), {"loo_before": float(np.exp(f0)), "loo_after": float(np.exp(f0)),
                                       "group_scales": [1.0], "n_points": int(len(F)), "iterations": 0}
+    # Explicit initial simplex (step 0.6 in log-scale): SciPy's default zdelt=0.00025 at x0=0
+    # can stall Nelder-Mead at [1, ..., 1] on smooth high-dimensional LOO landscapes.
+    simplex = np.zeros((n_groups + 1, n_groups), dtype=float)
+    for j in range(n_groups):
+        simplex[j + 1, j] = 0.6
     res = minimize(objective, x0, method="Nelder-Mead",
-                   options={"maxiter": 80 * n_groups, "xatol": 1e-2, "fatol": 1e-4})
-    log_s = res.x - res.x.mean()
+                   options={"initial_simplex": simplex, "maxiter": 80 * n_groups,
+                            "xatol": 1e-2, "fatol": 1e-4})
+    log_s = np.clip(res.x - res.x.mean(), -5.0, 5.0)
     info = {"loo_before": float(np.exp(f0)), "loo_after": float(np.exp(res.fun)),
             "group_scales": np.exp(log_s).tolist(), "n_points": int(len(F)), "iterations": int(res.nit)}
     return np.exp(log_s[groups]), info
@@ -144,14 +159,46 @@ class Surrogate:
         self.coeffs = np.asarray(coeffs, dtype=float)
         self.rbf_options = dict(rbf_options)
         self.meta = dict(meta or {})
-        self.feature_opts = {"spin_basis": None, "scales": None, **(feature_opts or {})}
+        self.feature_opts = {
+            "spin_basis": None, "scales": None, "feature_map": None, "odd_scales": None,
+            **(feature_opts or {}),
+        }
         self.circ = circ
         self.hm_bases = dict(hm_bases) if hm_bases else None
         self.hm_coeffs = None if hm_coeffs is None else np.asarray(hm_coeffs, dtype=float)
-        # Stack (2,2) and higher-mode coefficients into one RBFInterpolator so all modes share
-        # a single LU factorisation and a single kernel evaluation per call.
-        all_coeffs = self.coeffs if self.hm_coeffs is None else np.hstack([self.coeffs, self.hm_coeffs])
-        self._rbf = RBFInterpolator(self._features(self.X_train), all_coeffs, **self.rbf_options)
+        # Partition higher modes by m-parity when using the peters_pn GR manifold:
+        # even-m modes share the 1/nu symmetric manifold with (2,2); odd-m modes (2,1),(3,3)
+        # use the antisymmetric delta=(q-1)/(q+1) manifold to avoid the q=1 branch point.
+        self._odd_hm_rbf = None
+        self._even_hm_modes: list[tuple[int, int]] = []
+        self._odd_hm_modes: list[tuple[int, int]] = []
+        use_parity_split = (
+            self.feature_opts.get("feature_map") == "peters_pn"
+            and bool(self.hm_bases)
+            and self.hm_coeffs is not None
+            and any(m % 2 == 1 for _, m in self.hm_bases)
+        )
+        if use_parity_split:
+            even_blocks = [self.coeffs]
+            odd_blocks: list[np.ndarray] = []
+            col = 0
+            for (l, m), (re_b, im_b) in self.hm_bases.items():
+                width = re_b.rank + im_b.rank
+                blk = self.hm_coeffs[:, col : col + width]
+                col += width
+                if m % 2 == 1:
+                    self._odd_hm_modes.append((l, m))
+                    odd_blocks.append(blk)
+                else:
+                    self._even_hm_modes.append((l, m))
+                    even_blocks.append(blk)
+            self._rbf = RBFInterpolator(self._features(self.X_train), np.hstack(even_blocks), **self.rbf_options)
+            self._odd_hm_rbf = RBFInterpolator(self._odd_features(self.X_train), np.hstack(odd_blocks), **self.rbf_options)
+        else:
+            if self.hm_bases:
+                self._even_hm_modes = list(self.hm_bases.keys())
+            all_coeffs = self.coeffs if self.hm_coeffs is None else np.hstack([self.coeffs, self.hm_coeffs])
+            self._rbf = RBFInterpolator(self._features(self.X_train), all_coeffs, **self.rbf_options)
 
     @property
     def decomposition(self) -> str:
@@ -176,7 +223,15 @@ class Surrogate:
 
     def _features(self, X: np.ndarray) -> np.ndarray:
         return self.space.features(X, spin_basis=self.feature_opts["spin_basis"],
-                                   scales=self.feature_opts["scales"])
+                                   scales=self.feature_opts["scales"],
+                                   feature_map=self.feature_opts.get("feature_map"))
+
+    def _odd_features(self, X: np.ndarray) -> np.ndarray:
+        scales = self.feature_opts.get("odd_scales")
+        if scales is None:
+            scales = self.feature_opts.get("scales")
+        return self.space.features(X, spin_basis=self.feature_opts["spin_basis"],
+                                   scales=scales, feature_map="peters_pn_odd")
 
     def loo_residuals(self) -> np.ndarray:
         """Exact weighted Rippa leave-one-out residual norm at every training point (shape (N,))."""
@@ -220,18 +275,42 @@ class Surrogate:
     @classmethod
     def _fit_component(cls, space, t, X, amp_data, phase_data, *, amp_rtol, phase_rtol,
                        rbf_options, max_rank, spin_basis, tune, amp_weight, meta, circ=None,
-                       tune_points=800, hm_bases=None, hm_coeffs=None):
+                       tune_points=800, hm_bases=None, hm_coeffs=None, feature_map=None):
         amp_b = SVDBasis.fit(amp_data, amp_rtol, max_rank)
         ph_b = SVDBasis.fit(phase_data, phase_rtol, max_rank)
         coeffs = np.hstack([amp_b.project(amp_data), ph_b.project(phase_data)])
         scales, tune_info = None, None
+        odd_scales, odd_tune_info = None, None
         if tune:
-            F = space.features(X, spin_basis=spin_basis)
+            F = space.features(X, spin_basis=spin_basis, feature_map=feature_map)
             weights = np.concatenate([np.full(amp_b.rank, amp_weight), np.ones(ph_b.rank)])
-            scales, tune_info = tune_scales(F, space.feature_groups(spin_basis), coeffs, weights,
+            scales, tune_info = tune_scales(F, space.feature_groups(spin_basis, feature_map=feature_map),
+                                            coeffs, weights,
                                             rbf_options["kernel"], max_points=tune_points)
-        meta = {**meta, "amp_rank": amp_b.rank, "phase_rank": ph_b.rank, "tune": tune_info}
-        feature_opts = {"spin_basis": spin_basis, "scales": None if scales is None else scales.tolist()}
+            if feature_map == "peters_pn" and hm_bases and hm_coeffs is not None:
+                odd_blocks = []
+                col = 0
+                for (_, m), (re_b, im_b) in hm_bases.items():
+                    width = re_b.rank + im_b.rank
+                    if m % 2 == 1:
+                        odd_blocks.append(hm_coeffs[:, col : col + width])
+                    col += width
+                if odd_blocks:
+                    Y_odd = np.hstack(odd_blocks)
+                    F_odd = space.features(X, spin_basis=spin_basis, feature_map="peters_pn_odd")
+                    odd_scales, odd_tune_info = tune_scales(
+                        F_odd, space.feature_groups(spin_basis, feature_map="peters_pn_odd"),
+                        Y_odd, np.ones(Y_odd.shape[1]),
+                        rbf_options["kernel"], max_points=tune_points,
+                    )
+        meta = {**meta, "amp_rank": amp_b.rank, "phase_rank": ph_b.rank,
+                "tune": tune_info, "odd_tune": odd_tune_info}
+        feature_opts = {
+            "spin_basis": spin_basis,
+            "scales": None if scales is None else scales.tolist(),
+            "feature_map": feature_map,
+            "odd_scales": None if odd_scales is None else odd_scales.tolist(),
+        }
         return cls(space, t, amp_b, ph_b, X, coeffs, rbf_options, meta, feature_opts, circ,
                    hm_bases=hm_bases, hm_coeffs=hm_coeffs)
 
@@ -242,16 +321,19 @@ class Surrogate:
             neighbors: int | None = None, max_rank: int | None = None,
             decomposition: str = "direct", spin_basis: str | None = None,
             tune_scales: bool = False, circ_min_sep: float = 0.02,
-            tune_points: int = 800, hm_rtol: float = 1e-4) -> "Surrogate":
+            tune_points: int = 800, hm_rtol: float = 1e-4,
+            feature_map: str | None = None) -> "Surrogate":
         rbf_options = {"kernel": kernel, "smoothing": smoothing}
         for key, val in (("degree", degree), ("epsilon", epsilon), ("neighbors", neighbors)):
             if val is not None:
                 rbf_options[key] = val
         if tune_scales and (kernel not in _POLYHARMONIC or degree is not None or smoothing != 0.0):
             raise ValueError("scale tuning needs a polyharmonic kernel with default degree and no smoothing")
+        if feature_map == "default":
+            feature_map = None
         common = dict(amp_rtol=amp_rtol, phase_rtol=phase_rtol, rbf_options=rbf_options,
                       max_rank=max_rank, spin_basis=spin_basis, tune=tune_scales,
-                      tune_points=tune_points)
+                      tune_points=tune_points, feature_map=feature_map)
         hm_bases, hm_coeffs, hm_ranks = cls._fit_higher_modes(train, hm_rtol, max_rank)
         meta = {
             "n_train": len(train), "amp_rtol": amp_rtol, "phase_rtol": phase_rtol,
@@ -259,6 +341,7 @@ class Surrogate:
             "modes": [[int(l), int(m)] for l, m in train.modes],
             "hm_ranks": hm_ranks,
             "decomposition": decomposition,
+            "feature_map": feature_map,
             "train_meta": {k: v for k, v in train.meta.items() if k not in ("failed", "gen_params")},
         }
 
@@ -278,7 +361,7 @@ class Surrogate:
         circ_space = train.space.without(ECC_NAMES)
         Xc = train.params[:, [train.space.names.index(n) for n in circ_names]]
         # The twins live in fewer dimensions, so they crowd: keep a well-spaced subset.
-        sel = thin_points(circ_space.features(Xc, spin_basis=spin_basis), circ_min_sep)
+        sel = thin_points(circ_space.features(Xc, spin_basis=spin_basis, feature_map=feature_map), circ_min_sep)
         circ = cls._fit_component(
             circ_space, train.t, Xc[sel], train.circ_amp[sel], train.circ_phase[sel],
             amp_weight=1.0 / float(np.mean(train.circ_amp**2)),
@@ -322,12 +405,25 @@ class Surrogate:
             return a, p, None
         hm: dict[tuple[int, int], np.ndarray] = {}
         col = p_end
-        for (l, m), (re_b, im_b) in self.hm_bases.items():
+        for lm in self._even_hm_modes:
+            re_b, im_b = self.hm_bases[lm]
             re_co = re_b.reconstruct(c[:, col : col + re_b.rank])
             col += re_b.rank
             im_co = im_b.reconstruct(c[:, col : col + im_b.rank])
             col += im_b.rank
-            hm[(l, m)] = from_coorbital(re_co + 1j * im_co, p, m)
+            hm[lm] = from_coorbital(re_co + 1j * im_co, p, lm[1])
+        if self._odd_hm_rbf is not None and self._odd_hm_modes:
+            c_odd = self._odd_hm_rbf(self._odd_features(X))
+            col_o = 0
+            for lm in self._odd_hm_modes:
+                re_b, im_b = self.hm_bases[lm]
+                re_co = re_b.reconstruct(c_odd[:, col_o : col_o + re_b.rank])
+                col_o += re_b.rank
+                im_co = im_b.reconstruct(c_odd[:, col_o : col_o + im_b.rank])
+                col_o += im_b.rank
+                hm[lm] = from_coorbital(re_co + 1j * im_co, p, lm[1])
+        # Preserve deterministic ordering matching self.hm_bases.
+        hm = {lm: hm[lm] for lm in self.hm_bases}
         return a, p, hm
 
     def evaluate(self, X) -> tuple[np.ndarray, np.ndarray]:

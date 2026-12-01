@@ -229,3 +229,76 @@ def test_spin_basis_features_and_groups():
     for basis in (None, "eff"):
         assert len(sp.feature_groups(basis)) == sp.features(X, spin_basis=basis).shape[1]
     assert sp.without(("ecc", "anomaly")).names == ("q", "chi1", "chi2")
+
+
+def test_peters_pn_feature_map_smooth_at_zero_and_roundtrips(ref_sets, tmp_path):
+    from eccsur import peters_flux_enhancement
+
+    # Analytic Peters (1964) small-e Taylor check: F(e) - 1 = (157/24) e^2 + O(e^4)
+    assert peters_flux_enhancement(0.0) == 0.0
+    np.testing.assert_allclose(peters_flux_enhancement(1e-4), (157.0 / 24.0) * 1e-8, rtol=1e-6)
+
+    sp = ParamSpace({"q": (1, 3), "chi1": (-0.5, 0.5), "chi2": (-0.5, 0.5),
+                     "ecc": (0, 0.2), "anomaly": (0, 2 * np.pi)}, polar=("ecc", "anomaly"))
+    X = np.array([
+        [2.0, 0.3, -0.2, 0.0, 0.5],
+        [2.0, 0.3, -0.2, 0.0, 4.9],
+        [2.0, 0.3, -0.2, 0.15, 1.2],
+        [2.0, 0.3, -0.2, 0.15, 1.2 + 2 * np.pi],
+    ])
+    F = sp.features(X, feature_map="peters_pn")
+    assert F.shape == (4, 6)
+    assert len(sp.feature_groups(feature_map="peters_pn")) == 6
+    np.testing.assert_allclose(F[0], F[1], atol=1e-12)  # smooth & anomaly-invariant at e = 0
+    np.testing.assert_allclose(F[2], F[3], atol=1e-12)  # periodic in anomaly
+    assert F[0, -1] == 0.0 and 0.0 < F[2, -1] < 1.0
+
+    # End-to-end fit + tune_scales + save/load + refine on ref_sets
+    train, test = ref_sets
+    sur = Surrogate.fit(train, feature_map="peters_pn", tune_scales=True)
+    assert sur.feature_opts["feature_map"] == "peters_pn"
+    assert sur.meta["tune"]["loo_after"] <= sur.meta["tune"]["loo_before"]
+    a1, p1 = sur.evaluate(test.params)
+    mm = [mismatch_white(test.amp[i] * np.exp(-1j * test.phase[i]), a1[i] * np.exp(-1j * p1[i]))
+          for i in range(len(test))]
+    assert np.median(mm) < 1e-6 and np.max(mm) < 1e-4
+    path = tmp_path / "sur_peters.npz"
+    sur.save(path)
+    back = Surrogate.load(path)
+    a2, p2 = back.evaluate(test.params[:4])
+    np.testing.assert_allclose(a2, a1[:4], rtol=1e-12)
+    np.testing.assert_allclose(p2, p1[:4], atol=1e-12)
+    assert np.all(np.isfinite(back.loo_residuals()))
+
+
+def test_peters_pn_multimode_parity_split_save_load(tmp_path):
+    """Odd-m modes use the antisymmetric delta=(q-1)/(q+1) manifold without q=1 blowup."""
+    gen = ParamSpace({"q": (1.0, 2.0), "ecc": (0.0, 0.14), "anomaly": (0.0, 2 * np.pi)},
+                     {"chi1": 0.0, "chi2": 0.0}, periodic=("anomaly",))
+    grid = time_grid(-500.0, 0.0, 1.0)
+    kw = {"f0": 0.008, "dt": 0.5}
+    ref = {"t_ref": -500.0, "method": "residual_frequency"}
+    modes = ((2, 2), (2, 1), (3, 3), (4, 4))
+    Xtr = gen.sample(70, "sobol", seed=2, include_corners=True)
+    Xtr = np.vstack([Xtr, [[1.25, 0.0, 0.0], [1.6, 0.0, 0.0]]])
+    train = generate_set(gen, Xtr, "toy", grid, kw, verbose=False, reference=ref, ecc_max=0.12, modes=modes)
+    test = generate_set(gen, gen.sample(8, "uniform", seed=9), "toy", grid, kw, verbose=False,
+                        reference=ref, ecc_max=0.11, modes=modes)
+    sur = Surrogate.fit(train, feature_map="peters_pn", tune_scales=True, tune_points=100)
+    assert sur._odd_hm_rbf is not None
+    assert set(sur._odd_hm_modes) == {(2, 1), (3, 3)}
+    assert set(sur._even_hm_modes) == {(4, 4)}
+    m1 = sur.evaluate_modes(test.params)
+    for lm in ((2, 1), (3, 3), (4, 4)):
+        mms = [mismatch_white(test.higher_modes[lm][i], m1[lm][i])
+               for i in range(len(test))
+               if np.linalg.norm(test.higher_modes[lm][i]) > 1e-2 * np.linalg.norm(test.amp[i])]
+        assert np.median(mms) < 1e-4
+        assert np.max(mms) < 1e-2
+    path = tmp_path / "hm_peters.npz"
+    sur.save(path)
+    back = Surrogate.load(path)
+    assert back._odd_hm_rbf is not None
+    m2 = back.evaluate_modes(test.params[:3])
+    for lm in modes:
+        np.testing.assert_allclose(m2[lm], m1[lm][:3], rtol=1e-11, atol=1e-12)

@@ -33,13 +33,17 @@ on:
         description: "Run v1.0.0 parallel suite: long-window 8000M 3G, SXS NR systematics, PyTorch Neural/FNO vs RBF"
         type: boolean
         default: false
+      run_v20_p1:
+        description: "Run Pillar 1 (v2.0): GR Peters-Flux + 1.5PN manifold vs legacy eff on real 5-D 4-mode TEOBResumS-Dali"
+        type: boolean
+        default: false
 
 env:
   TEOB_TAG: v1.1.2-Dali
 
 jobs:
   convergence:
-    if: ${{ !inputs.only_crosscheck && !inputs.only_v04_science && !inputs.run_v10_complete }}
+    if: ${{ !inputs.only_crosscheck && !inputs.only_v04_science && !inputs.run_v10_complete && !inputs.run_v20_p1 }}
     runs-on: ubuntu-latest
     timeout-minutes: 120
     strategy:
@@ -70,7 +74,7 @@ jobs:
           path: results/
 
   crosscheck:
-    if: ${{ !inputs.only_v04_science && !inputs.run_v10_complete && (inputs.only_crosscheck || contains(inputs.experiments, 'reference')) }}
+    if: ${{ !inputs.only_v04_science && !inputs.run_v10_complete && !inputs.run_v20_p1 && (inputs.only_crosscheck || contains(inputs.experiments, 'reference')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -97,7 +101,7 @@ jobs:
 
   summary:
     needs: convergence
-    if: ${{ always() && !inputs.only_crosscheck && !inputs.only_v04_science && !inputs.run_v10_complete }}
+    if: ${{ always() && !inputs.only_crosscheck && !inputs.only_v04_science && !inputs.run_v10_complete && !inputs.run_v20_p1 }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -213,3 +217,28 @@ jobs:
         with:
           name: bench-v10-neural-vs-rbf
           path: results/neural_vs_rbf/
+
+  v20-p1-peters:
+    if: ${{ inputs.run_v20_p1 }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Install GSL and build TEOBResumS-Dali
+        run: |
+          sudo apt-get update && sudo apt-get install -y libgsl-dev
+          python -m pip install --upgrade pip setuptools numpy
+          git clone --depth 1 --branch "$TEOB_TAG" https://github.com/teobresums/teobresums.git /tmp/teobresums
+          (cd /tmp/teobresums/Python && pip install .)
+          pip install -e ".[dev]"
+          python -c "from eccsur.generators import check_eccentric_support; check_eccentric_support(); print('Dali OK')"
+      - name: Run Pillar 1 GR Peters-Flux manifold benchmark (5-D 4-mode TEOBResumS-Dali)
+        run: python benchmarks/run_p1_peters_manifold.py --backend teob --out results/p1 --jobs "$(nproc)"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: bench-v20-p1-peters
+          path: results/p1/

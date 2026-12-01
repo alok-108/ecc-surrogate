@@ -222,8 +222,9 @@ def refine_dataset(
         modes=train.modes if len(train.modes) > 1 else None,
     )
     spin_basis = sur.feature_opts.get("spin_basis")
-    F_exist = train.space.features(train.params, spin_basis=spin_basis)
-    F_batch = train.space.features(batch.params, spin_basis=spin_basis)
+    feature_map = sur.feature_opts.get("feature_map")
+    F_exist = train.space.features(train.params, spin_basis=spin_basis, feature_map=feature_map)
+    F_batch = train.space.features(batch.params, spin_basis=spin_basis, feature_map=feature_map)
     keep = _filter_crowded(F_exist, F_batch, min_sep=min_sep)
     n_dropped = len(batch) - len(keep)
     if len(keep) == 0:

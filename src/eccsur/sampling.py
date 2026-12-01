@@ -10,6 +10,17 @@ import numpy as np
 from scipy.stats import qmc
 
 
+def peters_flux_enhancement(e: np.ndarray | float) -> np.ndarray:
+    """Peters (1964) quadrupole GW energy-flux enhancement factor ``F(e) - 1``.
+
+    ``(1 + 73/24 e^2 + 37/96 e^4) / (1 - e^2)^(7/2) - 1`` is C^infinity smooth at ``e = 0``,
+    depends only on even powers of ``e`` (invariant to mean anomaly), and is algebraically
+    independent of degree-2 monomials in ``(e cos l, e sin l)``.
+    """
+    e2 = np.clip(np.asarray(e, dtype=float) ** 2, 0.0, 0.95)
+    return (1.0 + (73.0 / 24.0) * e2 + (37.0 / 96.0) * (e2 * e2)) / ((1.0 - e2) ** 3.5) - 1.0
+
+
 @dataclass
 class ParamSpace:
     """Box in parameter space plus fixed values.
@@ -85,27 +96,64 @@ class ParamSpace:
         return np.all((U >= -tol) & (U <= 1 + tol), axis=1)
 
     def features(self, X: np.ndarray, spin_basis: str | None = None,
-                 scales=None) -> np.ndarray:
+                 scales=None, feature_map: str | None = None) -> np.ndarray:
         """Interpolation coordinates: unit cube, periodic axes on a circle, polar pair as (x, y).
 
         ``spin_basis="eff"`` replaces (chi1, chi2) by chi_eff = (q chi1 + chi2) / (1 + q) and
-        chi_a = (chi1 - chi2) / 2, both scaled with the chi1 bounds. The waveform depends mostly
-        on chi_eff. ``scales`` multiplies the feature columns (anisotropic length scales).
+        chi_a = (chi1 - chi2) / 2, both scaled with the chi1 bounds.
+
+        ``feature_map="peters_pn"`` embeds the parameters onto the smooth General-Relativity
+        post-Newtonian + Peters-flux manifold:
+        - ``q`` -> normalised ``1 / nu = (1 + q)^2 / q`` (0PN inspiral timescale scaling),
+        - ``(chi1, chi2)`` -> 1.5PN reduced spin ``chi_PN = chi_eff - (38/113) nu (chi1 + chi2)``
+          and ``chi_a = (chi1 - chi2) / 2``,
+        - ``ecc`` -> keeps ``(e cos l, e sin l)`` and appends the normalised Peters (1964)
+          quadrupole flux enhancement ``F_Peters(e) / F_Peters(e_max)``, making a degree-2
+          polyharmonic tail exact for ``F_Peters(e) / nu``, ``chi_PN F_Peters(e)``, and
+          ``F_Peters(e)^2`` while remaining C^infinity smooth through ``e = 0``.
+
+        ``scales`` multiplies the feature columns (anisotropic length scales).
         """
+        if feature_map not in (None, "default", "peters_pn", "peters_pn_odd"):
+            raise ValueError(
+                f"unknown feature_map {feature_map!r}; expected None, 'default', 'peters_pn', or 'peters_pn_odd'"
+            )
+        use_peters = feature_map in ("peters_pn", "peters_pn_odd")
+        odd_mass = feature_map == "peters_pn_odd"
         X = self._wrap_angles(X)
         U = self.to_unit(X)
         cols = []
+        extra_peters: np.ndarray | None = None
         for j, name in enumerate(self.names):
             if self.polar and name == self.polar[0]:
-                r = X[:, j] / self.bounds[name][1]
+                e_hi = self.bounds[name][1]
+                r = X[:, j] / e_hi
                 ang = X[:, self.names.index(self.polar[1])]
                 cols += [0.5 + 0.5 * r * np.cos(ang), 0.5 + 0.5 * r * np.sin(ang)]
+                if use_peters and e_hi > 0.0:
+                    norm = float(peters_flux_enhancement(e_hi))
+                    if norm > 0.0:
+                        extra_peters = peters_flux_enhancement(X[:, j]) / norm
             elif self.polar and name == self.polar[1]:
                 continue
             elif name in self.periodic:
                 ang = 2.0 * np.pi * U[:, j]
                 cols += [0.5 + 0.5 * np.cos(ang), 0.5 + 0.5 * np.sin(ang)]
-            elif spin_basis == "eff" and name in ("chi1", "chi2") and {"chi1", "chi2"} <= set(self.names):
+            elif use_peters and name == "q":
+                q_lo, q_hi = self.bounds["q"]
+                if odd_mass:
+                    # Antisymmetric mass-ratio coordinate delta = (q-1)/(q+1): smooth & linear
+                    # for odd-m modes (2,1),(3,3) through q = 1 (avoids sqrt(1/nu - 4) singularity).
+                    val = (X[:, j] - 1.0) / (X[:, j] + 1.0)
+                    v_lo = (q_lo - 1.0) / (q_lo + 1.0)
+                    v_hi = (q_hi - 1.0) / (q_hi + 1.0)
+                else:
+                    # Symmetric 0PN inspiral timescale coordinate 1/nu = (1+q)^2 / q for even-m modes.
+                    val = (1.0 + X[:, j]) ** 2 / X[:, j]
+                    v_lo = (1.0 + q_lo) ** 2 / q_lo
+                    v_hi = (1.0 + q_hi) ** 2 / q_hi
+                cols.append((val - v_lo) / (v_hi - v_lo))
+            elif (use_peters or spin_basis == "eff") and name in ("chi1", "chi2") and {"chi1", "chi2"} <= set(self.names):
                 if name == "chi2":
                     continue
                 lo, hi = self.bounds["chi1"]
@@ -113,27 +161,45 @@ class ParamSpace:
                 q = X[:, self.names.index("q")] if "q" in self.names else self.fixed["q"]
                 chi_eff = (q * c1 + c2) / (1.0 + q)
                 chi_a = 0.5 * (c1 - c2)
-                cols += [(chi_eff - lo) / (hi - lo), 0.5 + chi_a / (hi - lo)]
+                if use_peters:
+                    nu = q / (1.0 + q) ** 2
+                    chi_lead = chi_eff - (38.0 / 113.0) * nu * (c1 + c2)
+                else:
+                    chi_lead = chi_eff
+                cols += [(chi_lead - lo) / (hi - lo), 0.5 + chi_a / (hi - lo)]
             else:
                 cols.append(U[:, j])
+                if use_peters and name == "ecc" and self.bounds[name][1] > 0.0:
+                    norm = float(peters_flux_enhancement(self.bounds[name][1]))
+                    if norm > 0.0:
+                        extra_peters = peters_flux_enhancement(X[:, j]) / norm
+        if extra_peters is not None:
+            cols.append(extra_peters)
         F = np.column_stack(cols)
         if scales is not None:
             F = F * np.asarray(scales, dtype=float)
         return F
 
-    def feature_groups(self, spin_basis: str | None = None) -> np.ndarray:
+    def feature_groups(self, spin_basis: str | None = None,
+                       feature_map: str | None = None) -> np.ndarray:
         """Group id of every feature column (columns of one polar/periodic pair share a scale)."""
+        if feature_map not in (None, "default", "peters_pn", "peters_pn_odd"):
+            raise ValueError(f"unknown feature_map {feature_map!r}")
+        use_peters = feature_map in ("peters_pn", "peters_pn_odd")
         groups, g = [], 0
+        has_peters = False
         for name in self.names:
             if self.polar and name == self.polar[0]:
                 groups += [g, g]
                 g += 1
+                if use_peters and self.bounds[name][1] > 0.0:
+                    has_peters = True
             elif self.polar and name == self.polar[1]:
                 continue
             elif name in self.periodic:
                 groups += [g, g]
                 g += 1
-            elif spin_basis == "eff" and name in ("chi1", "chi2") and {"chi1", "chi2"} <= set(self.names):
+            elif (use_peters or spin_basis == "eff") and name in ("chi1", "chi2") and {"chi1", "chi2"} <= set(self.names):
                 if name == "chi2":
                     continue
                 groups += [g, g + 1]
@@ -141,6 +207,10 @@ class ParamSpace:
             else:
                 groups.append(g)
                 g += 1
+                if use_peters and name == "ecc" and self.bounds[name][1] > 0.0:
+                    has_peters = True
+        if has_peters:
+            groups.append(g)
         return np.array(groups)
 
     def without(self, names) -> "ParamSpace":
