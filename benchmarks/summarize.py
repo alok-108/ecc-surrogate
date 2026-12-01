@@ -57,27 +57,35 @@ def table(rows) -> str:
     return "\n".join(lines)
 
 
+def _label(exp: str) -> str:
+    base, _, variant = exp.partition("-")
+    return LABELS.get(base, base) + (f" [{variant}]" if variant else "")
+
+
 def plot(rows, path):
     import matplotlib
 
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
 
-    fig, ax = plt.subplots(figsize=(7, 5.6))
-    colors = {"f0": "#c0392b", "reference": "#1f77b4", "spin": "#2ca02c"}
-    for exp in sorted({r["exp"] for r in rows}):
+    exps = sorted({r["exp"] for r in rows}, key=lambda e: (e.partition("-")[0] != "f0", e))
+    palette = ["#c0392b", "#1f77b4", "#6baed6", "#08519c", "#2ca02c", "#74c476", "#006d2c", "#9467bd"]
+    fig, axes = plt.subplots(1, 2, figsize=(11, 5.4), sharex=True, sharey=True)
+    for i, exp in enumerate(exps):
         rs = [r for r in rows if r["exp"] == exp]
         n = [r["n_train"] for r in rs]
-        c = colors.get(exp, None)
-        ax.loglog(n, [r["white"]["median"] for r in rs], "o-", color=c, label=f"{LABELS.get(exp, exp)}: median")
-        ax.loglog(n, [r["white"]["max"] for r in rs], "s--", color=c, alpha=0.6, label=f"{exp}: max")
-    ax.set_xlabel("training waveforms")
-    ax.set_ylabel("mismatch (white noise, time/phase optimised)")
+        c = palette[i % len(palette)]
+        axes[0].loglog(n, [r["white"]["median"] for r in rs], "o-", color=c, label=_label(exp))
+        axes[1].loglog(n, [r["white"]["max"] for r in rs], "s--", color=c)
+    for ax, title in zip(axes, ("median over test points", "worst test point")):
+        ax.set_title(title)
+        ax.set_xlabel("training waveforms")
+        ax.grid(True, which="both", alpha=0.3)
+    axes[0].set_ylabel("mismatch (white noise, time/phase optimised)")
     backend = rows[0]["backend"] if rows else ""
-    ax.set_title(f"Surrogate convergence ({'TEOBResumS-Dali' if backend == 'teob' else 'toy model'})")
-    ax.grid(True, which="both", alpha=0.3)
-    ax.legend(fontsize=7, loc="upper center", bbox_to_anchor=(0.5, -0.14), ncol=2, frameon=False)
-    fig.tight_layout()
+    fig.suptitle(f"Surrogate convergence ({'TEOBResumS-Dali' if backend == 'teob' else 'toy model'})")
+    fig.legend(*axes[0].get_legend_handles_labels(), loc="lower center", ncol=2, fontsize=8, frameon=False)
+    fig.tight_layout(rect=(0, 0.16, 1, 1))
     fig.savefig(path, dpi=140)
     plt.close(fig)
 

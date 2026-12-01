@@ -162,3 +162,70 @@ def test_reference_mode_surrogate_accuracy(ref_sets):
     assert np.max(mm) < 1e-4
     w = sur(q=1.4, ecc=0.05, anomaly=2.0)
     assert w.params["ecc"] == 0.05 and np.isfinite(w.amp).all()
+
+
+def test_reference_sets_store_quasi_circular_twins(ref_sets, tmp_path):
+    train, _ = ref_sets
+    assert train.circ_amp.shape == train.amp.shape
+    circular = train.params[:, 1] == 0.0
+    np.testing.assert_allclose(train.amp[circular], train.circ_amp[circular])
+    train.save(tmp_path / "s.npz")
+    back = WaveformSet.load(tmp_path / "s.npz")
+    np.testing.assert_array_equal(back.circ_phase, train.circ_phase)
+
+
+def test_circ_residual_surrogate(ref_sets, tmp_path):
+    train, test = ref_sets
+    sur = Surrogate.fit(train, decomposition="circ_residual")
+    assert sur.decomposition == "circ_residual" and sur.circ.space.names == ("q",)
+    amp, phase = sur.evaluate(test.params)
+    mm = [mismatch_white(test.amp[i] * np.exp(-1j * test.phase[i]), amp[i] * np.exp(-1j * phase[i]))
+          for i in range(len(test))]
+    assert np.median(mm) < 1e-6 and np.max(mm) < 1e-4
+    sur.save(tmp_path / "c.npz")
+    back = Surrogate.load(tmp_path / "c.npz")
+    a2, p2 = back.evaluate(test.params[:3])
+    np.testing.assert_allclose(a2, amp[:3], rtol=1e-10)
+    np.testing.assert_allclose(p2, phase[:3], atol=1e-9)
+
+
+def test_circ_residual_needs_twins(train):
+    with pytest.raises(ValueError):
+        Surrogate.fit(train, decomposition="circ_residual")
+
+
+def test_loo_errors_match_brute_force():
+    from scipy.interpolate import RBFInterpolator
+
+    from eccsur.surrogate import loo_errors
+
+    rng = np.random.default_rng(1)
+    F = rng.random((40, 2))
+    Y = np.column_stack([np.sin(3 * F[:, 0]) + F[:, 1] ** 2])
+    E = loo_errors(F, Y, "quintic")
+    for i in (0, 17, 39):
+        m = np.arange(40) != i
+        brute = Y[i] - RBFInterpolator(F[m], Y[m], kernel="quintic")(F[i : i + 1])[0]
+        np.testing.assert_allclose(E[i], brute, rtol=1e-8, atol=1e-12)
+
+
+def test_tuned_scales_lower_the_leave_one_out_error(ref_sets):
+    train, _ = ref_sets
+    sur = Surrogate.fit(train, tune_scales=True)
+    tune = sur.meta["tune"]
+    assert tune["loo_after"] <= tune["loo_before"]
+    assert np.isclose(np.exp(np.mean(np.log(tune["group_scales"]))), 1.0)
+    with pytest.raises(ValueError):
+        Surrogate.fit(train, kernel="gaussian", epsilon=1.0, tune_scales=True)
+
+
+def test_spin_basis_features_and_groups():
+    sp = ParamSpace({"q": (1, 3), "chi1": (-0.5, 0.5), "chi2": (-0.5, 0.5), "ecc": (0, 0.2),
+                     "anomaly": (0, 2 * np.pi)}, polar=("ecc", "anomaly"))
+    X = np.array([[2.0, 0.5, -0.5, 0.1, 1.0]])
+    f = sp.features(X, spin_basis="eff")
+    chi_eff, chi_a = (2 * 0.5 - 0.5) / 3, 0.5
+    np.testing.assert_allclose(f[0, 1:3], [chi_eff + 0.5, 0.5 + chi_a])
+    for basis in (None, "eff"):
+        assert len(sp.feature_groups(basis)) == sp.features(X, spin_basis=basis).shape[1]
+    assert sp.without(("ecc", "anomaly")).names == ("q", "chi1", "chi2")

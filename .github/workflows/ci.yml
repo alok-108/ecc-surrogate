@@ -54,6 +54,8 @@ jobs:
           eccsur generate $BOX --n 12 --method uniform --seed 3 --circular-fraction 0 --out data/test.npz
           eccsur build --train data/train.npz --out models/sur.npz
           eccsur validate --model models/sur.npz --test data/test.npz --total-mass 60 --json results/ci_teob.json
+          eccsur build --train data/train.npz --decomposition circ_residual --tune-scales --out models/sur_circ.npz
+          eccsur validate --model models/sur_circ.npz --test data/test.npz --total-mass 60
       - uses: actions/upload-artifact@v7
         with:
           name: teob-smoke-report

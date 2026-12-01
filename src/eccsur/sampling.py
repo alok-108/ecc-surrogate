@@ -84,8 +84,14 @@ class ParamSpace:
         U = self.to_unit(self._wrap_angles(X))
         return np.all((U >= -tol) & (U <= 1 + tol), axis=1)
 
-    def features(self, X: np.ndarray) -> np.ndarray:
-        """Interpolation coordinates: unit cube, periodic axes on a circle, polar pair as (x, y)."""
+    def features(self, X: np.ndarray, spin_basis: str | None = None,
+                 scales=None) -> np.ndarray:
+        """Interpolation coordinates: unit cube, periodic axes on a circle, polar pair as (x, y).
+
+        ``spin_basis="eff"`` replaces (chi1, chi2) by chi_eff = (q chi1 + chi2) / (1 + q) and
+        chi_a = (chi1 - chi2) / 2, both scaled with the chi1 bounds. The waveform depends mostly
+        on chi_eff. ``scales`` multiplies the feature columns (anisotropic length scales).
+        """
         X = self._wrap_angles(X)
         U = self.to_unit(X)
         cols = []
@@ -99,9 +105,50 @@ class ParamSpace:
             elif name in self.periodic:
                 ang = 2.0 * np.pi * U[:, j]
                 cols += [0.5 + 0.5 * np.cos(ang), 0.5 + 0.5 * np.sin(ang)]
+            elif spin_basis == "eff" and name in ("chi1", "chi2") and {"chi1", "chi2"} <= set(self.names):
+                if name == "chi2":
+                    continue
+                lo, hi = self.bounds["chi1"]
+                c1, c2 = X[:, j], X[:, self.names.index("chi2")]
+                q = X[:, self.names.index("q")] if "q" in self.names else self.fixed["q"]
+                chi_eff = (q * c1 + c2) / (1.0 + q)
+                chi_a = 0.5 * (c1 - c2)
+                cols += [(chi_eff - lo) / (hi - lo), 0.5 + chi_a / (hi - lo)]
             else:
                 cols.append(U[:, j])
-        return np.column_stack(cols)
+        F = np.column_stack(cols)
+        if scales is not None:
+            F = F * np.asarray(scales, dtype=float)
+        return F
+
+    def feature_groups(self, spin_basis: str | None = None) -> np.ndarray:
+        """Group id of every feature column (columns of one polar/periodic pair share a scale)."""
+        groups, g = [], 0
+        for name in self.names:
+            if self.polar and name == self.polar[0]:
+                groups += [g, g]
+                g += 1
+            elif self.polar and name == self.polar[1]:
+                continue
+            elif name in self.periodic:
+                groups += [g, g]
+                g += 1
+            elif spin_basis == "eff" and name in ("chi1", "chi2") and {"chi1", "chi2"} <= set(self.names):
+                if name == "chi2":
+                    continue
+                groups += [g, g + 1]
+                g += 2
+            else:
+                groups.append(g)
+                g += 1
+        return np.array(groups)
+
+    def without(self, names) -> "ParamSpace":
+        """The same space with the given free parameters removed."""
+        names = set(names)
+        bounds = {k: v for k, v in self.bounds.items() if k not in names}
+        polar = self.polar if self.polar and not (set(self.polar) & names) else None
+        return ParamSpace(bounds, dict(self.fixed), tuple(p for p in self.periodic if p not in names), polar)
 
     def as_dicts(self, X: np.ndarray) -> list[dict]:
         return [{**self.fixed, **dict(zip(self.names, map(float, row)))} for row in np.atleast_2d(X)]

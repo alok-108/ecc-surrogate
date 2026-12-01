@@ -57,10 +57,22 @@ def cmd_build(args) -> None:
     train = WaveformSet.load(args.train)
     sur = Surrogate.fit(train, amp_rtol=args.amp_rtol, phase_rtol=args.phase_rtol,
                         kernel=args.kernel, degree=args.degree, smoothing=args.smoothing,
-                        epsilon=args.epsilon, neighbors=args.neighbors, max_rank=args.max_rank)
+                        epsilon=args.epsilon, neighbors=args.neighbors, max_rank=args.max_rank,
+                        decomposition=args.decomposition,
+                        spin_basis=None if args.spin_basis == "none" else args.spin_basis,
+                        tune_scales=args.tune_scales)
     sur.save(args.out)
-    print(f"Built surrogate from {len(train)} waveforms: amp rank {sur.amp_basis.rank}, "
-          f"phase rank {sur.phase_basis.rank}. Saved to {args.out}")
+    extra = ""
+    if sur.circ is not None:
+        extra = (f"; quasi-circular part: {sur.meta['circ_n_train']} waveforms, "
+                 f"ranks {sur.meta['circ_amp_rank']}/{sur.meta['circ_phase_rank']}")
+    print(f"Built {sur.decomposition} surrogate from {len(train)} waveforms: amp rank "
+          f"{sur.amp_basis.rank}, phase rank {sur.phase_basis.rank}{extra}. Saved to {args.out}")
+    for part in ([sur] if sur.circ is None else [sur.circ, sur]):
+        tune = part.meta.get("tune")
+        if tune:
+            print(f"  tuned scales {np.round(tune['group_scales'], 3).tolist()}: leave-one-out error "
+                  f"{tune['loo_before']:.2e} -> {tune['loo_after']:.2e}")
 
 
 def cmd_validate(args) -> None:
@@ -133,6 +145,13 @@ def build_parser() -> argparse.ArgumentParser:
     b.add_argument("--epsilon", type=float, default=None)
     b.add_argument("--neighbors", type=int, default=None)
     b.add_argument("--max-rank", type=int, default=None)
+    b.add_argument("--decomposition", choices=["direct", "circ_residual"], default="direct",
+                   help="circ_residual: quasi-circular twin surrogate x eccentric correction "
+                        "(needs a set generated with --reference-time)")
+    b.add_argument("--spin-basis", choices=["none", "eff"], default="none",
+                   help="eff: interpolate in (chi_eff, chi_a) instead of (chi1, chi2)")
+    b.add_argument("--tune-scales", action="store_true",
+                   help="tune per-parameter length scales by leave-one-out error")
     b.add_argument("--out", required=True)
     b.set_defaults(func=cmd_build)
 

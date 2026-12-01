@@ -31,6 +31,10 @@ class WaveformSet:
     amp: np.ndarray  # (N, L)
     phase: np.ndarray  # (N, L)
     meta: dict = field(default_factory=dict)
+    # Quasi-circular twin of each row (same q and spins, ecc = 0), on the same grid. Filled in
+    # reference mode; used by the circ_residual surrogate decomposition.
+    circ_amp: np.ndarray | None = None
+    circ_phase: np.ndarray | None = None
 
     def __len__(self) -> int:
         return len(self.params)
@@ -43,44 +47,46 @@ class WaveformSet:
         path = Path(path)
         path.parent.mkdir(parents=True, exist_ok=True)
         meta = {**self.meta, "space": self.space.to_json()}
+        extra = {} if self.circ_amp is None else {"circ_amp": self.circ_amp, "circ_phase": self.circ_phase}
         np.savez_compressed(path, params=self.params, t=self.t, amp=self.amp,
-                            phase=self.phase, meta=json.dumps(meta))
+                            phase=self.phase, meta=json.dumps(meta), **extra)
 
     @classmethod
     def load(cls, path: str | Path) -> "WaveformSet":
         with np.load(path, allow_pickle=False) as z:
             meta = json.loads(str(z["meta"]))
             space = ParamSpace.from_json(meta.pop("space"))
-            return cls(space, z["params"], z["t"], z["amp"], z["phase"], meta)
+            circ = (z["circ_amp"], z["circ_phase"]) if "circ_amp" in z.files else (None, None)
+            return cls(space, z["params"], z["t"], z["amp"], z["phase"], meta, *circ)
 
 
-def reference_values(backend: str, pars: dict, wf: Waveform, reference: dict) -> tuple[float, float]:
+def reference_values(pars: dict, wf: Waveform, circ: Waveform, reference: dict) -> tuple[float, float]:
     """Eccentricity and mean anomaly of ``wf`` at ``reference['t_ref']`` (in M, from alignment)."""
     if pars.get("ecc", 0.0) == 0.0:
         return 0.0, 0.0  # quasi-circular: no eccentricity, anomaly irrelevant
     method = reference.get("method", "residual_frequency")
-    circ_t = circ_phase = None
-    if method == "residual_frequency":
-        circ = generate(backend, **{**pars, "ecc": 0.0})
-        circ_t, circ_phase = circ.t - circ.t_ref, circ.phase
-    e, ell = measure(wf.t - wf.t_ref, wf.phase, reference["t_ref"], method, circ_t, circ_phase,
-                     t_max=reference.get("t_max", -50.0))
+    e, ell = measure(wf.t - wf.t_ref, wf.phase, reference["t_ref"], method,
+                     circ.t - circ.t_ref, circ.phase, t_max=reference.get("t_max", -50.0))
     return float(e[0]), float(ell[0])
 
 
 def _one(args):
-    """Returns (waveform, reference labels, error, seconds spent in the waveform model call)."""
+    """Returns (waveform, circular twin, reference labels, error, seconds in the model call)."""
     backend, pars, t_grid, reference = args
     t0 = time.perf_counter()
     gen_seconds = float("nan")
     try:
         raw = generate(backend, **pars)
         gen_seconds = time.perf_counter() - t0  # model cost only, not labelling or resampling
-        ref = reference_values(backend, pars, raw, reference) if reference else None
+        circ = ref = None
+        if reference:
+            circ_raw = raw if pars.get("ecc", 0.0) == 0.0 else generate(backend, **{**pars, "ecc": 0.0})
+            ref = reference_values(pars, raw, circ_raw, reference)
+            circ = circ_raw.resample(t_grid)
         wf = raw.resample(t_grid)
     except Exception as exc:  # keep going; one bad point should not kill a long run
-        return None, None, f"{type(exc).__name__}: {exc}", gen_seconds
-    return wf, ref, None, gen_seconds
+        return None, None, None, f"{type(exc).__name__}: {exc}", gen_seconds
+    return wf, circ, ref, None, gen_seconds
 
 
 def generate_set(space: ParamSpace, X: np.ndarray, backend: str, t_grid: np.ndarray,
@@ -112,8 +118,9 @@ def generate_set(space: ParamSpace, X: np.ndarray, backend: str, t_grid: np.ndar
                 print(f"  generated {k + 1}/{len(jobs)}", flush=True)
 
     keep, refs, amps, phases, times, failed = [], [], [], [], [], []
+    circ_amps, circ_phases = [], []
     n_out_of_box = 0
-    for i, (wf, ref, err, sec) in enumerate(results):
+    for i, (wf, circ, ref, err, sec) in enumerate(results):
         times.append(sec)
         if wf is None:
             failed.append({"params": jobs[i][1], "error": err})
@@ -125,6 +132,9 @@ def generate_set(space: ParamSpace, X: np.ndarray, backend: str, t_grid: np.ndar
         refs.append(ref)
         amps.append(wf.amp)
         phases.append(wf.phase)
+        if circ is not None:
+            circ_amps.append(circ.amp)
+            circ_phases.append(circ.phase)
     if not keep:
         raise RuntimeError("no usable waveforms" + (f"; first error: {failed[0]['error']}" if failed else ""))
     if verbose and failed:
@@ -162,4 +172,5 @@ def generate_set(space: ParamSpace, X: np.ndarray, backend: str, t_grid: np.ndar
         print(f"  measured at t_ref = {reference['t_ref']} M: ecc in [{ecc_ref.min():.4f}, "
               f"{ecc_ref.max():.4f}]; {n_out_of_box} points above ecc_max dropped")
     return WaveformSet(ref_space, np.column_stack(cols), np.asarray(t_grid, float),
-                       np.array(amps), np.array(phases), meta)
+                       np.array(amps), np.array(phases), meta,
+                       np.array(circ_amps), np.array(circ_phases))
