@@ -10,7 +10,8 @@ catalog waveforms, and real **PyTorch CPU** neural / Fourier Neural Operator bas
 ## 1. Public SXS Numerical Relativity three-way systematics (`v10-sxs-nr`)
 
 Compared 6 public eccentric SXS NR simulations inside our 5-D aligned-spin box against both
-real **TEOBResumS-Dalí** and a blind evaluation of our 5-D aligned-spin surrogate (`N_train = 1382`):
+real **TEOBResumS-Dalí** (initial `(e0, anomaly)` fitted to each NR run) and our 5-D aligned-spin surrogate
+evaluated, with no further tuning, at TEOB's measured `(e_ref, l_ref)` (`N_train = 1382`):
 
 | Simulation | `q` | `chi1, chi2` | Window `[M]` | `e_NR` / `e_TEOB` at `t_meas` | White `MM(sur, TEOB)` | White `MM(TEOB, NR)` | White `MM(sur, NR)` | aLIGO 60 Msun `sur-TEOB` / `TEOB-NR` / `sur-NR` |
 |---|---:|---|---|---|---:|---:|---:|---|
