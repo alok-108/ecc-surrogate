@@ -60,7 +60,7 @@ def cmd_build(args) -> None:
                         epsilon=args.epsilon, neighbors=args.neighbors, max_rank=args.max_rank,
                         decomposition=args.decomposition,
                         spin_basis=None if args.spin_basis == "none" else args.spin_basis,
-                        tune_scales=args.tune_scales)
+                        tune_scales=args.tune_scales, tune_points=args.tune_points)
     sur.save(args.out)
     extra = ""
     if sur.circ is not None:
@@ -152,6 +152,8 @@ def build_parser() -> argparse.ArgumentParser:
                    help="eff: interpolate in (chi_eff, chi_a) instead of (chi1, chi2)")
     b.add_argument("--tune-scales", action="store_true",
                    help="tune per-parameter length scales by leave-one-out error")
+    b.add_argument("--tune-points", type=int, default=800,
+                   help="max training points used for the leave-one-out tuning")
     b.add_argument("--out", required=True)
     b.set_defaults(func=cmd_build)
 

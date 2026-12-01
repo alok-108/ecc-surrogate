@@ -9,6 +9,18 @@ on:
         description: "Run only the gw_eccentricity cross-check (fast)"
         type: boolean
         default: false
+      experiments:
+        description: 'JSON list of experiments, e.g. ["spin"]'
+        type: string
+        default: '["f0", "reference", "spin"]'
+      variants:
+        description: 'Override surrogate variants ("name:options;..."); empty = per-experiment defaults'
+        type: string
+        default: ""
+      sizes:
+        description: "Override training sizes (space separated); empty = defaults"
+        type: string
+        default: ""
 
 env:
   TEOB_TAG: v1.1.2-Dali
@@ -21,7 +33,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        experiment: [f0, reference, spin]
+        experiment: ${{ fromJSON(inputs.experiments) }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -36,6 +48,9 @@ jobs:
           pip install -e ".[dev]"
           python -c "from eccsur.generators import check_eccentric_support; check_eccentric_support(); print('Dali OK')"
       - name: Convergence study (${{ matrix.experiment }})
+        env:
+          VARIANTS: ${{ inputs.variants }}
+          SIZES: ${{ inputs.sizes }}
         run: bash benchmarks/run_convergence.sh ${{ matrix.experiment }} results "$(nproc)"
       - uses: actions/upload-artifact@v7
         with:
@@ -43,6 +58,7 @@ jobs:
           path: results/
 
   crosscheck:
+    if: ${{ inputs.only_crosscheck || contains(inputs.experiments, 'reference') }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:

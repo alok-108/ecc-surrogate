@@ -79,6 +79,27 @@ basis does not compress much yet (rank is roughly 0.2 N to 0.6 N), because the e
 bursts still move in time between waveforms. The interpolation step absorbs this. Section 6
 lists ways to compress more.
 
+### Optional: quasi-circular twin decomposition (`--decomposition circ_residual`)
+
+Write h22 = A_c e^(dlnA) e^(-i (phi_c + dphi)). Here (A_c, phi_c) is the ecc = 0 waveform with
+the same q and spins, aligned at its own peak. The twins are generated anyway for the
+residual-frequency labels, so this costs no extra model calls.
+
+- The twin depends only on (q, chi1, chi2) and gets its own surrogate. That space has fewer
+  dimensions, so the same training set covers it far more densely.
+- The eccentric correction (dlnA, dphi) vanishes at e = 0 and gets the full-dimensional
+  surrogate.
+
+The motivation is the spinning case. Spins change the secular phase inside the window by
+tens of radians. Interpolating that to a relative 1e-3 in 5-D already leaves phase errors
+of a few hundredths of a radian, so the large secular part should be handled in 3-D.
+
+Because the twins collapse onto a lower-dimensional space, many of them land very close to
+each other. A polyharmonic system on crowded points is badly conditioned: before the fix, a
+save/load refit differed by 3e-4 under threaded BLAS. The twins are therefore thinned to a
+well-spaced subset (farthest-point order, minimum separation 0.02 in unit coordinates)
+before fitting.
+
 ## 4. Interpolation
 
 The basis coefficients are interpolated with `scipy.interpolate.RBFInterpolator` on the
@@ -87,6 +108,21 @@ polyharmonic kernel was the most accurate of the kernels tried on the toy set. I
 5 times better than thin-plate spline at the median and at the maximum. Gaussian and
 multiquadric kernels were unstable. RBF interpolation reproduces the training points
 exactly, so all error comes from points between them.
+
+Two optional refinements:
+
+- `--spin-basis eff` interpolates in chi_eff = (q chi1 + chi2)/(1 + q) and
+  chi_a = (chi1 - chi2)/2 instead of (chi1, chi2). The waveform depends mostly on chi_eff, so
+  its main variation then lies along one axis.
+- `--tune-scales` gives each parameter its own length scale. The scales minimise the exact
+  leave-one-out error of the interpolant, weighted so that it approximates the waveform L2
+  error, with amplitude errors counted as relative.
+  - For a polyharmonic kernel with polynomial augmentation, all N leave-one-out residuals
+    come from one inverse of the augmented matrix M = [[K, P], [P^T, 0]]:
+    e_i = (M^-1 [Y; 0])_i / (M^-1)_ii (Rippa 1999; Fasshauer & Zhang 2007).
+  - `eccsur.surrogate.loo_errors` matches brute-force leave-one-out to 1e-14.
+  - The search is Nelder-Mead over log-scales on at most 800 points. Only scale ratios
+    matter, because polyharmonic interpolation is invariant under uniform rescaling.
 
 ## 5. Validation
 
@@ -101,9 +137,9 @@ Held-out points are drawn uniformly, with a different seed from training. Report
 ## 6. Known limits and next steps
 
 - (2,2) mode only. Higher modes are next, starting from the same labels.
-- The SVD rank is high. Options to compress more: model the waveform relative to its
-  quasi-circular counterpart, split it into eccentric harmonics (gwharmone,
-  arXiv:2504.12420), or use modulation functions (gwNRHME, arXiv:2604.17868).
+- The SVD rank is high. Splitting the waveform into eccentric harmonics (gwharmone,
+  arXiv:2504.12420) or modulation functions (gwNRHME, arXiv:2604.17868) could compress it
+  further.
 - e_ref is defined at a time, not a frequency. To label at a frequency (for example 20 Hz for
   a given mass), measure on the surrogate output with `eccsur.measure_eccentricity`, which
   is fast.

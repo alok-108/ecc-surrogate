@@ -157,7 +157,8 @@ class Surrogate:
 
     @classmethod
     def _fit_component(cls, space, t, X, amp_data, phase_data, *, amp_rtol, phase_rtol,
-                       rbf_options, max_rank, spin_basis, tune, amp_weight, meta, circ=None):
+                       rbf_options, max_rank, spin_basis, tune, amp_weight, meta, circ=None,
+                       tune_points=800):
         amp_b = SVDBasis.fit(amp_data, amp_rtol, max_rank)
         ph_b = SVDBasis.fit(phase_data, phase_rtol, max_rank)
         coeffs = np.hstack([amp_b.project(amp_data), ph_b.project(phase_data)])
@@ -166,7 +167,7 @@ class Surrogate:
             F = space.features(X, spin_basis=spin_basis)
             weights = np.concatenate([np.full(amp_b.rank, amp_weight), np.ones(ph_b.rank)])
             scales, tune_info = tune_scales(F, space.feature_groups(spin_basis), coeffs, weights,
-                                            rbf_options["kernel"])
+                                            rbf_options["kernel"], max_points=tune_points)
         meta = {**meta, "amp_rank": amp_b.rank, "phase_rank": ph_b.rank, "tune": tune_info}
         feature_opts = {"spin_basis": spin_basis, "scales": None if scales is None else scales.tolist()}
         return cls(space, t, amp_b, ph_b, X, coeffs, rbf_options, meta, feature_opts, circ)
@@ -177,7 +178,8 @@ class Surrogate:
             smoothing: float = 0.0, epsilon: float | None = None,
             neighbors: int | None = None, max_rank: int | None = None,
             decomposition: str = "direct", spin_basis: str | None = None,
-            tune_scales: bool = False, circ_min_sep: float = 0.02) -> "Surrogate":
+            tune_scales: bool = False, circ_min_sep: float = 0.02,
+            tune_points: int = 800) -> "Surrogate":
         rbf_options = {"kernel": kernel, "smoothing": smoothing}
         for key, val in (("degree", degree), ("epsilon", epsilon), ("neighbors", neighbors)):
             if val is not None:
@@ -185,7 +187,8 @@ class Surrogate:
         if tune_scales and (kernel not in _POLYHARMONIC or degree is not None or smoothing != 0.0):
             raise ValueError("scale tuning needs a polyharmonic kernel with default degree and no smoothing")
         common = dict(amp_rtol=amp_rtol, phase_rtol=phase_rtol, rbf_options=rbf_options,
-                      max_rank=max_rank, spin_basis=spin_basis, tune=tune_scales)
+                      max_rank=max_rank, spin_basis=spin_basis, tune=tune_scales,
+                      tune_points=tune_points)
         meta = {
             "n_train": len(train), "amp_rtol": amp_rtol, "phase_rtol": phase_rtol,
             "decomposition": decomposition,
