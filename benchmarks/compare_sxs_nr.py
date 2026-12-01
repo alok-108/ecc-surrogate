@@ -274,14 +274,16 @@ def _plot_overlays(cases_waveforms: list[tuple[dict, tuple]], path: Path) -> Non
         axes = [axes]
 
     for ax, (row, (t, h_nr, h_teob, h_sur)) in zip(axes, cases_waveforms[:n_plot]):
-        # Align constant phase to NR at t = 0 purely for visual overlay clarity.
-        def align_phase(h_ref, h_cmp):
+        # Normalise by peak amplitude (TEOB geometric units output h_22 / nu vs SXS r h_22 / M)
+        # and align constant phase purely for visual overlay clarity.
+        def align_norm(h_ref, h_cmp):
             phi = np.angle(np.vdot(h_cmp, h_ref))
-            return h_cmp * np.exp(1j * phi)
+            return (h_cmp * np.exp(1j * phi)) / max(float(np.max(np.abs(h_cmp))), 1e-30)
 
-        h_t_al = align_phase(h_nr, h_teob)
-        h_s_al = align_phase(h_nr, h_sur)
-        ax.plot(t, h_nr.real, color="#111111", lw=1.35, label="SXS NR")
+        h_nr_n = h_nr / max(float(np.max(np.abs(h_nr))), 1e-30)
+        h_t_al = align_norm(h_nr_n, h_teob)
+        h_s_al = align_norm(h_nr_n, h_sur)
+        ax.plot(t, h_nr_n.real, color="#111111", lw=1.35, label="SXS NR")
         ax.plot(t, h_t_al.real, color="#2980b9", lw=1.1, ls="--", label="TEOBResumS-Dalí")
         ax.plot(t, h_s_al.real, color="#e74c3c", lw=1.0, ls=":", label="eccsur surrogate")
         mm = row["mismatch_white"]

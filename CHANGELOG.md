@@ -1,5 +1,27 @@
 # Changelog
 
+## 1.0.0 (2026-12-01)
+
+- **DEIM/EIM empirical time nodes (`EmpiricalInterpolant` in `eccsur.reduced_basis`,
+  `Surrogate.empirical_nodes`).** Greedy empirical time-node selection and exact basis
+  reconstruction (`B = V[:, nodes]^{-1} V`).
+- **Drop-in Bilby plugin (`eccsur.bilby_plugin`).** Time-domain and frequency-domain source
+  models (`eccsur_time_domain_source_model`, `eccsur_frequency_domain_source_model`,
+  `make_bilby_waveform_generator`) with exact physical `G M / (c^2 D_L)` scaling, component
+  swap symmetry, Fourier merger-peak epoch alignment, and clean `None` return out-of-box.
+- **Long-window (`-8000 M`) 3G measurability benchmark (`benchmarks/run_long_window_3g.py`).**
+  Real `TEOBResumS-Dalí` 3-D surrogate over `[-8000, +50] M` reaches `6.6e-7` median white
+  mismatch (`0.19 ms`, **4,426x** faster than TEOB) and improves 3-sigma `e_min(20 Hz)` by
+  `1.35x–2.41x` across aLIGO, LIGO A+, CE, and ET-D (reaching `e_min = 0.019` at `SNR=20`,
+  `~0.0037` at `SNR=100` in ET-D).
+- **Public SXS Numerical Relativity three-way systematics (`benchmarks/compare_sxs_nr.py`).**
+  Benchmarked against 6 public eccentric SXS NR simulations (`1355, 1356, 1364, 1365, 1371, 0089`):
+  median white `Surrogate vs TEOB = 3.0e-5` vs `TEOB vs SXS NR = 5.7e-4` (20–375x subdominant).
+- **Learned neural & FNO surrogate comparison (`eccsur.neural`, `benchmarks/compare_neural_vs_rbf.py`).**
+  Controlled 5-D `TEOBResumS-Dalí` benchmark comparing `SVD + Quintic RBF` (`7.8e-5` white
+  median), `Direct FNO-1D` (`2.9e-3`), `Random Fourier` (`3.1e-3`), and `SVD + ResMLP` (`1.3e-1`).
+- **Interactive offline report (`docs/index.html`) & updated Colab notebook.**
+
 ## 0.4.0 (2026-12-01)
 
 - **Multi-mode aligned-spin eccentric surrogate (`eccsur.modes`).** Adds co-orbital-frame

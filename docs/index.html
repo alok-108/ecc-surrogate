@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ecc-surrogate v1.0.0 — TEOBResumS-Dalí Surrogate &amp; Residual Eccentricity Report</title>
+<style>
+  :root {
+    --bg: #0b1020; --panel: #131b31; --panel2: #192340; --border: #263459;
+    --text: #e6ecf8; --muted: #9aa9c9; --accent: #38bdf8; --green: #34d399;
+    --amber: #fbbf24; --red: #f87171; --purple: #a78bfa;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+    background: var(--bg); color: var(--text); line-height: 1.6;
+  }
+  header {
+    background: radial-gradient(circle at 20% 20%, #1c2c57 0%, var(--bg) 70%);
+    border-bottom: 1px solid var(--border); padding: 48px 24px 36px;
+  }
+  .wrap { max-width: 1140px; margin: 0 auto; }
+  .badge {
+    display: inline-block; padding: 4px 10px; border-radius: 999px;
+    background: rgba(56,189,248,.14); border: 1px solid rgba(56,189,248,.4);
+    color: var(--accent); font-size: 12px; font-weight: 600; letter-spacing: .04em;
+  }
+  h1 { margin: 12px 0 8px; font-size: 36px; letter-spacing: -.02em; }
+  .subtitle { color: var(--muted); max-width: 820px; font-size: 16px; margin: 0 0 24px; }
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; margin-top: 18px; }
+  .kpi {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 16px 18px;
+  }
+  .kpi .val { font-size: 26px; font-weight: 700; color: var(--green); }
+  .kpi .lbl { font-size: 12.5px; color: var(--muted); margin-top: 2px; }
+  nav {
+    position: sticky; top: 0; z-index: 10; background: rgba(11,16,32,.92);
+    backdrop-filter: blur(8px); border-bottom: 1px solid var(--border); padding: 10px 24px;
+  }
+  nav .wrap { display: flex; flex-wrap: wrap; gap: 18px; font-size: 13.5px; }
+  nav a { color: var(--muted); text-decoration: none; font-weight: 500; }
+  nav a:hover { color: var(--accent); }
+  main { padding: 32px 24px 72px; }
+  section { margin-bottom: 48px; }
+  h2 { font-size: 24px; margin: 0 0 12px; border-bottom: 1px solid var(--border); padding-bottom: 8px; }
+  p { color: #cfd9ee; }
+  .card {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 14px;
+    padding: 20px 22px; margin: 16px 0;
+  }
+  .fig {
+    background: #ffffff; border-radius: 10px; padding: 10px; margin: 16px 0;
+    border: 1px solid var(--border); text-align: center;
+  }
+  .fig img { max-width: 100%; height: auto; display: block; margin: 0 auto; }
+  .fig figcaption { color: #334155; font-size: 13px; margin-top: 8px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13.5px; margin: 12px 0; }
+  th, td { padding: 9px 10px; border-bottom: 1px solid var(--border); text-align: left; }
+  th { color: var(--accent); font-weight: 600; background: var(--panel2); }
+  tr:hover td { background: rgba(56,189,248,.05); }
+  .num { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; }
+  .good { color: var(--green); font-weight: 600; }
+  .warn { color: var(--amber); font-weight: 600; }
+  .calc-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; margin-bottom: 18px; }
+  label { display: block; font-size: 12.5px; color: var(--muted); margin-bottom: 6px; }
+  select, input[type=range] { width: 100%; }
+  select {
+    background: var(--panel2); color: var(--text); border: 1px solid var(--border);
+    padding: 8px 10px; border-radius: 8px; font-size: 14px;
+  }
+  .calc-out { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+  .out-box { background: var(--panel2); border: 1px solid var(--border); border-radius: 10px; padding: 14px; }
+  .out-box .big { font-size: 24px; font-weight: 700; color: var(--accent); font-family: ui-monospace, monospace; }
+  pre {
+    background: #070b16; border: 1px solid var(--border); border-radius: 10px;
+    padding: 14px 16px; overflow-x: auto; font-size: 13px; color: #dbeafe;
+  }
+  footer { border-top: 1px solid var(--border); padding: 24px; text-align: center; color: var(--muted); font-size: 13px; }
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <span class="badge">v1.0.0 · VERIFIED ON REAL TEOBResumS-Dalí v1.1.2-Dali &amp; PUBLIC SXS NR</span>
+    <h1>ecc-surrogate</h1>
+    <p class="subtitle">
+      Sub-millisecond multi-mode, aligned-spin gravitational-wave surrogates for <strong>TEOBResumS-Dalí</strong>,
+      LOO-guided adaptive enrichment, public SXS Numerical Relativity systematics, neural/FNO benchmarks,
+      drop-in Bilby adapters, and quantitative residual-eccentricity measurability.
+    </p>
+    <div class="kpis">
+      <div class="kpi"><div class="val">4,426×</div><div class="lbl">Single-call speedup (8000 M: 0.19 ms vs 848 ms TEOB)</div></div>
+      <div class="kpi"><div class="val">6.6×10⁻⁷</div><div class="lbl">Median white mismatch (8000 M, 3-D, N=542)</div></div>
+      <div class="kpi"><div class="val">20–375×</div><div class="lbl">Surrogate error below TEOB-vs-SXS NR systematics</div></div>
+      <div class="kpi"><div class="val">0.0588 ± 0.026</div><div class="lbl">Zero-inverse-crime PE recovery (truth 0.0603, 16.9 s)</div></div>
+    </div>
+  </div>
+</header>
+
+<nav>
+  <div class="wrap">
+    <a href="#calculator">Interactive Measurability Calculator</a>
+    <a href="#multimode">5-D Multi-Mode &amp; Adaptive</a>
+    <a href="#measurability">Measurability &amp; Spin Bias</a>
+    <a href="#longwindow">8000 M 3G &amp; DEIM</a>
+    <a href="#pe">Relative-Binning PE</a>
+    <a href="#sxs">SXS NR Systematics</a>
+    <a href="#neural">RBF vs Neural / FNO</a>
+    <a href="#bilby">Bilby Integration</a>
+  </div>
+</nav>
+
+<main class="wrap">
+  <section id="calculator">
+    <h2>Interactive Residual Eccentricity Calculator (Real TEOBResumS-Dalí Fisher Data)</h2>
+    <p>
+      Uses the exact CI-verified Fisher Information Matrix and Cutler–Vallisneri spin-bias curves
+      computed on our real TEOBResumS-Dalí surrogates (exact <code>1/SNR</code> scaling).
+    </p>
+    <div class="card">
+      <div class="calc-grid">
+        <div>
+          <label for="det">Detector PSD</label>
+          <select id="det">
+            <option value="aligo">aLIGO Design (f_low = 20 Hz)</option>
+            <option value="aplus" selected>LIGO A+ / LIGO-India (f_low = 10 Hz)</option>
+            <option value="ce">Cosmic Explorer 40 km (f_low = 5 Hz)</option>
+            <option value="et_d">Einstein Telescope ET-D (f_low = 5 Hz)</option>
+          </select>
+        </div>
+        <div>
+          <label for="model">Surrogate Window / Spin Model</label>
+          <select id="model">
+            <option value="spin4k">5-D Aligned-Spin (-4000 M, q=2, χ₁=0.2, χ₂=-0.1)</option>
+            <option value="lw8k" selected>Long-Window (-8000 M, q=2, non-spinning)</option>
+          </select>
+        </div>
+        <div>
+          <label for="mass">Total Mass: <strong id="massVal">120</strong> M☉</label>
+          <input type="range" id="mass" min="0" max="5" step="1" value="4">
+        </div>
+        <div>
+          <label for="snr">Network Optimal SNR: <strong id="snrVal">25</strong></label>
+          <input type="range" id="snr" min="10" max="150" step="5" value="25">
+        </div>
+      </div>
+      <div class="calc-out">
+        <div class="out-box"><div class="big" id="outE20">—</div><div class="lbl">3σ minimum measurable e(20 Hz)</div></div>
+        <div class="out-box"><div class="big" id="outSig">—</div><div class="lbl">1σ uncertainty σ_e at window start</div></div>
+        <div class="out-box"><div class="big" id="outFst">—</div><div class="lbl">Window starting frequency f_start</div></div>
+        <div class="out-box"><div class="big" id="outBias">—</div><div class="lbl">Spin-bias 1σ threshold e_crit (A+, 60 M☉)</div></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="multimode">
+    <h2>1. 5-D Aligned-Spin Multi-Mode Surrogate &amp; LOO-Adaptive Enrichment</h2>
+    <p>
+      Covers <code>q ∈ [1, 3]</code>, <code>χ₁, χ₂ ∈ [-0.5, 0.5]</code>, <code>e_ref ≤ 0.20</code>, free anomaly
+      across <strong>(2,2), (2,1), (3,3), (4,4)</strong> in the co-orbital frame (1.7–2.0 ms single call for all 4 modes).
+      Two rounds of exact Rippa LOO-guided adaptive refinement cut worst-case errors <strong>2.1×–7.4×</strong> across every mode and polarization.
+    </p>
+    <figure class="fig">
+      <img src="figures/teob_v04_multimode_adaptive.png" alt="5-D Multi-Mode Adaptive vs Uniform">
+      <figcaption>Held-out validation across 104 real TEOBResumS-Dalí 5-D waveforms: Base Sobol (1552), Uniform Sobol (2038), and LOO-Adaptive (2137).</figcaption>
+    </figure>
+  </section>
+
+  <section id="measurability">
+    <h2>2. Residual Eccentricity Measurability &amp; Cutler–Vallisneri Spin Bias</h2>
+    <p>
+      Fixed-grid Fisher analysis in non-singular Cartesian <code>(e_x, e_y)</code> coordinates quantifies
+      detector thresholds, higher-mode degeneracy breaking (<strong>3.45× tighter σ(χ_eff)</strong> at 85°),
+      and negative effective-spin bias when fitting eccentric binaries with circular templates
+      (<code>|Δχ_eff| &gt; 1σ</code> already at <code>e_ref ≈ 0.017</code> for SNR=50 in LIGO A+).
+    </p>
+    <figure class="fig">
+      <img src="figures/teob_v04_measurability.png" alt="Measurability and Spin Bias Summary">
+      <figcaption>Left: 3σ thresholds across aLIGO, LIGO A+, CE, ET-D (5-D aligned spins, SNR=20). Center: Cutler–Vallisneri circular-template spin bias. Right: Higher-mode tightening vs inclination.</figcaption>
+    </figure>
+  </section>
+
+  <section id="longwindow">
+    <h2>3. Long-Window (-8000 M) 3G Coverage &amp; DEIM/EIM Nodes</h2>
+    <p>
+      Doubling the modelled inspiral from <code>4000 M</code> to <code>8000 M</code> reaches <code>f_start = 5.4 Hz</code>
+      at 160 M☉, achieves <strong>6.6×10⁻⁷</strong> median white mismatch in <strong>0.19 ms</strong> (4,426× speedup),
+      and tightens <code>e_min(20 Hz)</code> by <strong>1.35×–2.41×</strong> across all detectors
+      (down to <strong>0.019</strong> at SNR=20 and <strong>~0.0037</strong> at SNR=100 in ET-D).
+    </p>
+    <figure class="fig">
+      <img src="figures/teob_v10_long_window_3g.png" alt="Long-Window 8000 M 3G Measurability and DEIM Nodes">
+      <figcaption>Left: 8000 M (solid) vs 4000 M (dashed) 3σ e(20 Hz) thresholds across 4 detectors. Right: Greedy DEIM/EIM empirical time nodes concentrating at high-eccentricity start and merger.</figcaption>
+    </figure>
+  </section>
+
+  <section id="pe">
+    <h2>4. Zero-Inverse-Crime Relative-Binning Bayesian PE Recovery</h2>
+    <p>
+      A genuine held-out <strong>TEOBResumS-Dalí</strong> waveform (<code>M = 60 M☉, q = 1.852, χ_eff = -0.336, e_ref = 0.0603</code>,
+      LIGO A+, SNR=25) recovered in <strong>16.9 s</strong> on CPU using 77 sparse-DFT relative-binning frequency bins
+      (<code>|Δ log L| = 0.24 / 308.4 = 0.08%</code>).
+    </p>
+    <figure class="fig">
+      <img src="figures/teob_v04_pe_recovery.png" alt="Relative-Binning Bayesian PE Recovery">
+      <figcaption>1-D marginal posteriors vs true injected TEOBResumS-Dalí parameters (red) and analytical Fisher 1σ Gaussians (dashed).</figcaption>
+    </figure>
+  </section>
+
+  <section id="sxs">
+    <h2>5. Public SXS Numerical Relativity Three-Way Systematics</h2>
+    <p>
+      Benchmarked across 6 public eccentric SXS NR simulations (<code>SXS:BBH:1355, 1356, 1364, 1365, 1371, 0089</code>):
+      surrogate emulation error (median white <strong>3.0×10⁻⁵</strong>, down to <strong>1.3×10⁻⁶</strong> in aLIGO) is
+      <strong>20×–375× smaller</strong> than underlying EOB-vs-NR systematics (<code>5.7×10⁻⁴</code>–<code>1.5×10⁻³</code>).
+    </p>
+    <figure class="fig">
+      <img src="figures/teob_v10_sxs_nr_systematics.png" alt="SXS NR Systematics">
+      <figcaption>Three-way mismatch across 6 public SXS eccentric NR simulations (including aligned-spin SXS:BBH:0089).</figcaption>
+    </figure>
+  </section>
+
+  <section id="neural">
+    <h2>6. Polyharmonic RBF vs Learned Neural &amp; Fourier Neural Operator (FNO-1D)</h2>
+    <div class="card">
+      <table>
+        <thead>
+          <tr><th>Surrogate Architecture (N_train = 1382, 5-D TEOBResumS-Dalí)</th><th>Fit Time</th><th>White med / max</th><th>aLIGO 60 M☉ med / max</th><th>Single Call</th><th>Batched / wf</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><strong>SVD + Quintic RBF (eccsur)</strong></td><td class="num good">22.9 s</td><td class="num good">7.8e-5 / 1.1e-2</td><td class="num good">8.6e-5 / 7.9e-3</td><td class="num good">0.29 ms</td><td class="num">0.097 ms</td></tr>
+          <tr><td>Direct FNO-1D (PyTorch, 673k params)</td><td class="num">249.0 s</td><td class="num">2.9e-3 / 1.3e-2</td><td class="num">3.2e-3 / 2.2e-2</td><td class="num">1.89 ms</td><td class="num">0.312 ms</td></tr>
+          <tr><td>SVD + Random Fourier (147k params)</td><td class="num">3.9 s</td><td class="num">3.1e-3 / 8.5e-2</td><td class="num">4.0e-3 / 9.7e-2</td><td class="num">0.30 ms</td><td class="num good">0.065 ms</td></tr>
+          <tr><td>SVD + ResMLP (PyTorch, 602k params)</td><td class="num">66.5 s</td><td class="num warn">1.3e-1 / 6.3e-1</td><td class="num warn">2.8e-2 / 2.1e-1</td><td class="num">0.67 ms</td><td class="num">0.079 ms</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <figure class="fig">
+      <img src="figures/teob_v10_neural_vs_rbf.png" alt="RBF vs Neural and FNO">
+      <figcaption>Controlled 5-D accuracy and CPU throughput comparison on 104 identical held-out TEOBResumS-Dalí waveforms.</figcaption>
+    </figure>
+  </section>
+
+  <section id="bilby">
+    <h2>7. Drop-In Bilby Parameter-Estimation Adapter</h2>
+    <pre><code>from eccsur import Surrogate, make_bilby_waveform_generator
+
+sur = Surrogate.load("surrogate_v1_teob_dali_5d_4mode.npz")   # runs on any OS, zero GSL/TEOB needed
+wfg = make_bilby_waveform_generator(sur, duration=4.0, sampling_frequency=2048.0, minimum_frequency=20.0)
+# Plug `wfg` directly into bilby.gw.GravitationalWaveTransient or RelativeBinningGravitationalWaveTransient!</code></pre>
+  </section>
+</main>
+
+<footer>
+  ecc-surrogate v1.0.0 · MIT License · All physics results verified on real TEOBResumS-Dalí v1.1.2-Dali &amp; public SXS NR
+</footer>
+
+<script>
+// Exact SNR=20 Fisher tables from CI runs 46642570007 (spin4k) & 46652150588 (lw8k).
+const DATA = {
+  spin4k: {
+    masses: [35, 45, 60, 80, 100, 120],
+    fstart: [32.1, 24.9, 18.7, 14.0, 11.2, 9.4],
+    aligo: { e20: [0.2105, 0.1635, 0.1261, 0.1066, 0.1049, 0.1092], sig: [0.0448, 0.0439, 0.0449, 0.0505, 0.0616, 0.0754] },
+    aplus: { e20: [0.1711, 0.1329, 0.1025, 0.0821, 0.0713, 0.0652], sig: [0.0358, 0.0355, 0.0365, 0.0393, 0.0428, 0.0471] },
+    ce:    { e20: [0.1901, 0.1450, 0.1055, 0.0754, 0.0577, 0.0476], sig: [0.0401, 0.0388, 0.0376, 0.0361, 0.0349, 0.0348] },
+    et_d:  { e20: [0.1684, 0.1335, 0.0997, 0.0691, 0.0542, 0.0454], sig: [0.0352, 0.0357, 0.0356, 0.0332, 0.0329, 0.0332] },
+  },
+  lw8k: {
+    masses: [40, 60, 80, 100, 120, 160],
+    fstart: [21.7, 14.5, 10.9, 8.7, 7.2, 5.4],
+    aligo: { e20: [0.0901, 0.0663, 0.0554, 0.0489, 0.0453, 0.0456], sig: [0.0276, 0.0308, 0.0347, 0.0385, 0.0429, 0.0571] },
+    aplus: { e20: [0.0817, 0.0574, 0.0456, 0.0388, 0.0344, 0.0289], sig: [0.0250, 0.0267, 0.0286, 0.0307, 0.0329, 0.0373] },
+    ce:    { e20: [0.0813, 0.0524, 0.0374, 0.0297, 0.0257, 0.0213], sig: [0.0249, 0.0244, 0.0235, 0.0237, 0.0248, 0.0278] },
+    et_d:  { e20: [0.0855, 0.0535, 0.0395, 0.0324, 0.0273, 0.0186], sig: [0.0261, 0.0249, 0.0248, 0.0258, 0.0263, 0.0243] },
+  }
+};
+function update() {
+  const det = document.getElementById("det").value;
+  const mod = document.getElementById("model").value;
+  const idx = parseInt(document.getElementById("mass").value, 10);
+  const snr = parseFloat(document.getElementById("snr").value);
+  const scale = 20.0 / snr;
+  const tab = DATA[mod];
+  document.getElementById("massVal").textContent = tab.masses[idx];
+  document.getElementById("snrVal").textContent = snr.toFixed(0);
+  document.getElementById("outE20").textContent = (tab[det].e20[idx] * scale).toFixed(4);
+  document.getElementById("outSig").textContent = (tab[det].sig[idx] * scale).toFixed(4);
+  document.getElementById("outFst").textContent = tab.fstart[idx].toFixed(1) + " Hz";
+  // Cutler-Vallisneri 1-sigma bias threshold scales inversely with SNR (0.042 at SNR=20 -> 0.017 at SNR=50).
+  document.getElementById("outBias").textContent = "≈ " + (0.042 * scale).toFixed(4);
+}
+["det", "model", "mass", "snr"].forEach(id => document.getElementById(id).addEventListener("input", update));
+update();
+</script>
+</body>
+</html>

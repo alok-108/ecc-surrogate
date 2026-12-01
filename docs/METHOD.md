@@ -215,15 +215,33 @@ uniform Sobol at equal budget.
   `(A0, A1, B0, B1, B2)` including the quadratic `B2` term, and evaluates trial waveforms
   only at bin-edge frequencies via a compact sparse DFT matrix.
 
-## 9. Known limits and next steps
+## 9. DEIM/EIM empirical time nodes, Bilby plugin, SXS NR systematics, and neural comparison
 
-- **Window length for 3G detectors:** The default `4000 M` window starts at `18.7 Hz` for
-  `60 Msun` and `9.4 Hz` for `120 Msun`. For low-mass binaries (`<= 45 Msun` in aLIGO) or
-  3G detectors (`CE`, `ET-D` down to `5 Hz`), earlier inspiral cycles are omitted, making the
-  quoted 3G `e_min` thresholds conservative upper bounds. Extending the window (`-10000 M`)
-  with eccentric-harmonic (`gwharmone`) or modulation-function (`gwNRHME`) compression is
-  the natural next step to lower SVD rank while lengthening duration.
-- **Model systematics vs NR:** The surrogate emulates `TEOBResumS-Dalí`; its eccentric
-  radiation reaction carries a Newtonian prefactor and can differ from NR at the `~1%` level
-  at high eccentricity. Systematics against NR catalogues (`SXS`/`RIT`) remain separate work.
-- **Precession:** Only aligned spins `(chi1, chi2)` are modelled so far.
+- **DEIM / EIM (`EmpiricalInterpolant` in `eccsur.reduced_basis`):** Selects `k = rank`
+  greedy physical time samples `t_1, ..., t_k` from each SVD basis so any waveform in the
+  basis span is reconstructed from those `k` samples alone via `B = V[:, nodes]^{-1} V`. On
+  the `8000 M` TEOBResumS-Dalí surrogate (`k = 59` amp, `67` phase), DEIM concentrates nodes
+  at the high-eccentricity window start (`-8000 M`) and merger (`0 M`).
+- **Bilby adapter (`eccsur.bilby_plugin`):** Converts Bilby component masses/spins
+  `(mass_1, mass_2, a_1, a_2, eccentricity, mean_anomaly, luminosity_distance, theta_jn, phase)`
+  into physical SI strain `(G M / c^2 D_L) h_geom(t / M)`, applies exact Fourier time-origin
+  alignment (`t = 0` at merger peak), and returns `None` cleanly for out-of-box proposals.
+- **Public SXS Numerical Relativity systematics (`benchmarks/compare_sxs_nr.py`):** Across 6
+  public eccentric SXS NR simulations (`SXS:BBH:1355, 1356, 1364, 1365, 1371`, and aligned-spin
+  `SXS:BBH:0089`), blind surrogate evaluation gives median white mismatch `3.0e-5` against
+  `TEOBResumS-Dalí` compared with `5.7e-4` between `TEOBResumS-Dalí` and SXS NR (surrogate
+  emulation error is 20x–375x smaller than EOB-vs-NR systematics).
+- **Neural & Fourier Neural Operator comparison (`eccsur.neural`, `benchmarks/compare_neural_vs_rbf.py`):**
+  On identical 5-D aligned-spin `TEOBResumS-Dalí` sets (`N = 1382`), exact meshfree quintic
+  RBF (`7.8e-5` white median, `22.9 s` fit, `0.29 ms` call) outperforms `Direct FNO-1D`
+  (`2.9e-3`, `249 s`, `1.89 ms`), `Random Fourier` (`3.1e-3`, `3.9 s`, `0.30 ms`), and
+  `SVD + ResMLP` (`1.3e-1`, `66.5 s`, `0.67 ms`). Fixed-width neural models remain valuable
+  when scaling to `N >> 10^4` (e.g. 7-D/9-D precessing eccentric binaries).
+
+## 10. Scope & future extensions
+
+- **Precession:** Current models assume aligned spins `(chi1, chi2)`. Extending to generic
+  precessing spins (`9-D`) will benefit from combining co-precessing frames with learned
+  neural/FNO coefficient models at large `N`.
+- **Higher eccentricities (`e > 0.2`):** Requires finer adaptive sampling and harmonic/modulation
+  compression to keep SVD ranks low beyond moderate eccentricities.

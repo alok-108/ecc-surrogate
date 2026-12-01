@@ -1,0 +1,67 @@
+{
+  "backend": "teob",
+  "n_train": 1382,
+  "n_test": 104,
+  "models": {
+    "SVD + Quintic RBF": {
+      "n_train": 1382,
+      "n_test": 104,
+      "fit_seconds": 22.869968074999974,
+      "n_params": null,
+      "white_median": 7.803900317454593e-05,
+      "white_p95": 0.0031973496292675803,
+      "white_max": 0.011436038917575275,
+      "aligo_60_median": 8.606618660900178e-05,
+      "aligo_60_max": 0.007860469088372124,
+      "aligo_120_median": 2.2791887847650738e-05,
+      "aligo_120_max": 0.002768523474555473,
+      "single_call_ms": 0.2932213500002945,
+      "batched_call_ms": 0.09664003846136911
+    },
+    "SVD + Random Fourier": {
+      "n_train": 1382,
+      "n_test": 104,
+      "fit_seconds": 3.9374410309999917,
+      "n_params": 147390,
+      "white_median": 0.003141125807416767,
+      "white_p95": 0.056570759190731505,
+      "white_max": 0.08542282901669429,
+      "aligo_60_median": 0.003952882836219418,
+      "aligo_60_max": 0.0970799619732633,
+      "aligo_120_median": 0.001145941210196122,
+      "aligo_120_max": 0.02874449702688009,
+      "single_call_ms": 0.2955098500024178,
+      "batched_call_ms": 0.06534243269238862
+    },
+    "SVD + ResMLP (PyTorch)": {
+      "n_train": 1382,
+      "n_test": 104,
+      "fit_seconds": 66.513219134,
+      "n_params": 602063,
+      "white_median": 0.12664176949026873,
+      "white_p95": 0.42843690963410147,
+      "white_max": 0.6293029923714731,
+      "aligo_60_median": 0.028103517805874223,
+      "aligo_60_max": 0.21019107063652165,
+      "aligo_120_median": 0.006589944996881647,
+      "aligo_120_max": 0.06213052452184009,
+      "single_call_ms": 0.6723187499972028,
+      "batched_call_ms": 0.07893071153830533
+    },
+    "Direct FNO-1D (PyTorch)": {
+      "n_train": 1382,
+      "n_test": 104,
+      "fit_seconds": 248.95930880900005,
+      "n_params": 673394,
+      "white_median": 0.0029495724673442303,
+      "white_p95": 0.009974663880524027,
+      "white_max": 0.013256049478709175,
+      "aligo_60_median": 0.0032116200849041654,
+      "aligo_60_max": 0.02211000550094766,
+      "aligo_120_median": 0.0028640628605602347,
+      "aligo_120_max": 0.02367188972812162,
+      "single_call_ms": 1.8879154499984452,
+      "batched_call_ms": 0.3122772500002104
+    }
+  }
+}

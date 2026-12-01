@@ -33,19 +33,20 @@ def _plot_comparison(results: dict, path: Path) -> None:
     import matplotlib.pyplot as plt
 
     names = list(results.keys())
+    wrapped = [n.replace(" + ", " +\n").replace(" (", "\n(") for n in names]
     meds = [results[k]["white_median"] for k in names]
     maxs = [results[k]["white_max"] for k in names]
     t_single = [results[k]["single_call_ms"] for k in names]
     t_batch = [results[k]["batched_call_ms"] for k in names]
 
-    fig, axes = plt.subplots(1, 2, figsize=(11.2, 4.4))
+    fig, axes = plt.subplots(1, 2, figsize=(11.6, 4.5))
     x = np.arange(len(names))
     w = 0.34
     axes[0].bar(x - w / 2, meds, w, label="Median mismatch", color="#2980b9", alpha=0.9)
     axes[0].bar(x + w / 2, maxs, w, label="Max mismatch", color="#c0392b", alpha=0.85)
     axes[0].set_yscale("log")
     axes[0].set_xticks(x)
-    axes[0].set_xticklabels(names, fontsize=8.5)
+    axes[0].set_xticklabels(wrapped, fontsize=8.5)
     axes[0].set_ylabel("White-noise mismatch")
     axes[0].set_title("Accuracy on identical held-out waveforms")
     axes[0].grid(True, which="both", axis="y", alpha=0.3)
@@ -55,7 +56,7 @@ def _plot_comparison(results: dict, path: Path) -> None:
     axes[1].bar(x + w / 2, t_batch, w, label="Batched per waveform [ms]", color="#8e44ad", alpha=0.85)
     axes[1].set_yscale("log")
     axes[1].set_xticks(x)
-    axes[1].set_xticklabels(names, fontsize=8.5)
+    axes[1].set_xticklabels(wrapped, fontsize=8.5)
     axes[1].set_ylabel("CPU inference time [ms]")
     axes[1].set_title("Inference throughput")
     axes[1].grid(True, which="both", axis="y", alpha=0.3)
