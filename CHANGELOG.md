@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.3.0 (2026-12-01)
+
+- **Aligned spins.** Interpolating in (chi_eff, chi_a) (`--spin-basis eff`) with per-parameter
+  length scales tuned by exact leave-one-out error (`--tune-scales`, Rippa's formula for the
+  augmented polyharmonic system) lowers the 5-D TEOBResumS-Dalí median mismatch from 1.7e-4
+  to 1.2e-5 and the maximum from 1.8e-2 to 2.6e-3 at 3524 waveforms. The ablation shows that
+  both parts are needed.
+- Optional quasi-circular twin decomposition (`--decomposition circ_residual`). The twins
+  are stored with every reference-mode set at no extra cost and thinned (farthest-point,
+  minimum separation 0.02) so the low-dimensional system stays well conditioned. It gave no
+  measurable gain in the benchmarks; it is kept as an option.
+- Benchmark workflow inputs for experiments, variants and sizes. The summary plot shows the
+  median and the worst case side by side, with one colour family per experiment.
+
 ## 0.2.0 (2026-12-01)
 
 - **Reference-time labels.** `--reference-time` labels each waveform by the eccentricity and

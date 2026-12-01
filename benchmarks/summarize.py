@@ -13,7 +13,7 @@ from pathlib import Path
 LABELS = {
     "f0": "labels at f0, anomaly fixed (2-D)",
     "reference": "labels at t_ref = -4000 M, anomaly free (3-D)",
-    "spin": "as above + aligned spins (5-D)",
+    "spin": "labels at t_ref + aligned spins (5-D)",
 }
 
 
@@ -69,12 +69,20 @@ def plot(rows, path):
     import matplotlib.pyplot as plt
 
     exps = sorted({r["exp"] for r in rows}, key=lambda e: (e.partition("-")[0] != "f0", e))
-    palette = ["#c0392b", "#1f77b4", "#6baed6", "#08519c", "#2ca02c", "#74c476", "#006d2c", "#9467bd"]
+    families = {  # one colour family per experiment, shades for its variants
+        "f0": ["#c0392b", "#e6550d"],
+        "reference": ["#1f77b4", "#6baed6", "#08306b", "#4292c6"],
+        "spin": ["#74c476", "#006d2c", "#31a354", "#a1d99b", "#00441b"],
+    }
+    used: dict[str, int] = {}
     fig, axes = plt.subplots(1, 2, figsize=(11, 5.4), sharex=True, sharey=True)
-    for i, exp in enumerate(exps):
+    for exp in exps:
         rs = [r for r in rows if r["exp"] == exp]
         n = [r["n_train"] for r in rs]
-        c = palette[i % len(palette)]
+        base = exp.partition("-")[0]
+        shades = families.get(base, ["#9467bd", "#8c564b", "#7f7f7f"])
+        c = shades[used.get(base, 0) % len(shades)]
+        used[base] = used.get(base, 0) + 1
         axes[0].loglog(n, [r["white"]["median"] for r in rs], "o-", color=c, label=_label(exp))
         axes[1].loglog(n, [r["white"]["max"] for r in rs], "s--", color=c)
     for ax, title in zip(axes, ("median over test points", "worst test point")):
@@ -94,16 +102,20 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("dirs", nargs="+")
     ap.add_argument("--out", required=True)
+    ap.add_argument("--include", default=None, help="comma-separated experiment names to keep")
+    ap.add_argument("--name", default="summary", help="basename of the outputs")
     args = ap.parse_args()
     rows = load(args.dirs)
+    if args.include:
+        rows = [r for r in rows if r["exp"] in set(args.include.split(","))]
     if not rows:
         raise SystemExit("no reports found")
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     md = table(rows)
-    (out / "summary.md").write_text(md + "\n")
-    (out / "summary.json").write_text(json.dumps(rows, indent=2))
-    plot(rows, out / "convergence.png")
+    (out / f"{args.name}.md").write_text(md + "\n")
+    (out / f"{args.name}.json").write_text(json.dumps(rows, indent=2))
+    plot(rows, out / f"{args.name}.png")
     print(md)
 
 

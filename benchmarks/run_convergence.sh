@@ -28,7 +28,7 @@ case "$EXP" in
              DEFAULT_VARIANTS="direct:;circ:--decomposition circ_residual;circ-tuned:--decomposition circ_residual --tune-scales" ;;
   spin)      BOX="--bound q 1 3 --bound chi1 -0.5 0.5 --bound chi2 -0.5 0.5 --bound ecc 0 0.3 $ANOM"
              LABELS="$REF"; SIZES=${SIZES:-"256 512 1024 2048"}
-             DEFAULT_VARIANTS="direct:;circ:--decomposition circ_residual;circ-eff:--decomposition circ_residual --spin-basis eff;circ-eff-tuned:--decomposition circ_residual --spin-basis eff --tune-scales" ;;
+             DEFAULT_VARIANTS="direct:;eff-tuned:--spin-basis eff --tune-scales" ;;
   *) echo "unknown experiment $EXP" >&2; exit 2 ;;
 esac
 VARIANTS=${VARIANTS:-$DEFAULT_VARIANTS}

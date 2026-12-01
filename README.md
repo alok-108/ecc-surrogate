@@ -5,29 +5,28 @@ emulate the effective-one-body model **TEOBResumS-Dalí**. The goal is a wavefor
 a millisecond that can sit inside parameter estimation, so that we can ask **how well
 residual eccentricity can be measured**.
 
-> **Status (v0.2, Dec 2026): research prototype.** Every number below was produced by CI
-> runs against real TEOBResumS-Dalí (built from the `v1.1.2-Dali` tag). The waveform is
-> non-spinning or aligned-spin, (2,2) mode only, over a 4000 M window ending just after
-> merger.
+> **Status (v0.3, Dec 2026): research prototype.** Every number below was produced by CI
+> runs against real TEOBResumS-Dalí (built from the `v1.1.2-Dali` tag). The waveform is the
+> (2,2) mode over a 4000 M window ending just after merger. Non-spinning and aligned-spin
+> eccentric binaries are covered; precession and higher modes are not yet.
 
 ## Results so far (TEOBResumS-Dalí)
 
-Box: q in [1, 3], e_ref up to 0.2, mean anomaly free, no spins. Labels are e and l measured
-at t_ref = -4000 M (start of the window). 441 training waveforms; 96 held-out uniform points.
+Labels are e and l measured at t_ref = -4000 M (the window start), with the mean anomaly
+free. Test points are held out and drawn uniformly.
 
-| Mismatch | Median | Max |
-|---|---|---|
-| White noise (time and phase optimised) | 4.1e-6 | 5.8e-4 |
-| aLIGO design, M = 60 Msun, f_low = 20 Hz | 1.5e-6 | 2.1e-4 |
-| aLIGO design, M = 120 Msun | 3.9e-7 | 4.8e-5 |
+| Box | Training waveforms | White mismatch, median / max | aLIGO 60 Msun, median / max | aLIGO 120 Msun, median / max |
+|---|---|---|---|---|
+| q 1-3, e <= 0.2, no spin (3-D) | 441 | 4.1e-6 / 5.8e-4 | 1.5e-6 / 2.1e-4 | 3.9e-7 / 4.8e-5 |
+| q 1-3, chi1 and chi2 in [-0.5, 0.5], e <= 0.2 (5-D) | 3524 | 1.2e-5 / 2.6e-3 | 8.6e-6 / 5.6e-3 | 2.2e-6 / 1.7e-3 |
 
-One surrogate call takes 0.15 to 0.4 ms. One TEOBResumS-Dalí call takes 0.15 to 0.27 s on the
-same CI runners (it depends on load), so the surrogate is about three orders of magnitude
-faster.
+The aLIGO mismatches use the analytic zero-detuned high-power PSD with f_low = 20 Hz. One
+surrogate call takes 0.2 to 0.6 ms. One TEOBResumS-Dalí call takes 0.15 to 0.33 s on the
+same CI runners, so the surrogate is roughly 500 to 1000 times faster.
 
 ![convergence](docs/figures/convergence_teob.png)
 
-What the plot shows (full table: [docs/results](docs/results/teob_convergence_2026-12-01.md)):
+What the plot shows (full tables: [docs/results](docs/results/teob_convergence_2026-12-01.md)):
 
 - **Where e and l are defined matters most.** Labelling waveforms by the generator inputs at
   the starting frequency (red) leaves the periastron bursts inside the window winding
@@ -37,9 +36,22 @@ What the plot shows (full table: [docs/results](docs/results/teob_convergence_20
   - With about 500 the red median catches up (2.2e-6 against 4.1e-6), but its worst case is
     still 2.4e-2 against 5.8e-4, 40 times worse.
   - The blue box also covers one more dimension, the anomaly. See [docs/METHOD.md](docs/METHOD.md).
-- **Aligned spins are the hard part** (green, 5-D). The median falls slowly, to 8.5e-4 at
-  about 1800 waveforms. That is the open gap in the literature and the next research step,
-  not a solved problem.
+- **Aligned spins need the right coordinates and length scales** (green). Interpolating in
+  (chi_eff, chi_a) with per-parameter length scales tuned by exact leave-one-out error
+  lowers the 5-D median 14 times (1.7e-4 to 1.2e-5 at 3524 waveforms) and the worst case
+  7 times. The ablation ([figure](docs/figures/ablation_spin_teob.png)) shows that both
+  parts are needed:
+  - tuning alone gives about 2 times;
+  - the chi_eff basis without tuning gives nothing (tested together with the twin split);
+  - splitting off the quasi-circular twin adds nothing on top.
+
+  The learned scales make physical sense: chi_eff gets 4 to 5 times the resolution of q and
+  e, and chi_a about half. The error falls about 4 times per doubling of N.
+- **What is still hard:** high eccentricity with spins. In the 5-D model with 3524
+  waveforms:
+  - the median is 5e-6 for e < 0.05 and 2.2e-4 for e between 0.15 and 0.2;
+  - the worst point is 2.6e-3;
+  - 81% of test points are below 1e-4 and 94% below 1e-3.
 
 ## How eccentricity is measured
 
@@ -61,7 +73,7 @@ Shaikh et al. 2023 (arXiv:2302.11257), using pericentres from omega22 - omega22_
 
 ```bash
 pip install -e ".[dev]"
-pytest              # 35 tests; the 3 TEOB tests are skipped unless EOBRun_module is installed
+pytest              # 41 tests; the 3 TEOB tests are skipped unless EOBRun_module is installed
 ```
 
 TEOBResumS-Dalí needs Linux, Colab or CI. The PyPI `teobresums` package is the quasi-circular
@@ -93,6 +105,13 @@ sur = Surrogate.load("models/sur.npz")
 wf = sur(q=2.0, ecc=0.1, anomaly=1.0)   # e and l at t = -4000 M; wf.t in M, wf.h22 = amp*exp(-1j*phase), peak at t = 0
 ```
 
+For aligned spins, add `--bound chi1 -0.5 0.5 --bound chi2 -0.5 0.5` (instead of `--fix`)
+when generating, and build with the configuration that won the ablation:
+
+```bash
+eccsur build --train data/train.npz --spin-basis eff --tune-scales --out models/sur_spin.npz
+```
+
 Use `--backend toy` to run the whole pipeline on any OS with a Newtonian eccentric inspiral.
 It is for development only and says nothing about physics.
 
@@ -108,7 +127,7 @@ manual workflow *Benchmark (TEOBResumS-Dali)* on GitHub Actions. That workflow a
 | `eccsur.eccentricity` | standardised e_gw and mean anomaly from the waveform |
 | `eccsur.sampling` | parameter boxes, Sobol/Halton/LHS designs, periodic and polar (e, l) coordinates |
 | `eccsur.dataset` | aligned waveform sets; relabelling by reference e and l |
-| `eccsur.reduced_basis`, `eccsur.surrogate` | SVD bases for amplitude and phase, quintic-RBF interpolation |
+| `eccsur.reduced_basis`, `eccsur.surrogate` | SVD bases, quintic-RBF interpolation, LOO-tuned length scales, optional quasi-circular twin split |
 | `eccsur.metrics`, `eccsur.validate` | white and aLIGO-weighted mismatches, timing, reports |
 | `benchmarks/` | convergence studies, summary plots, `gw_eccentricity` cross-check |
 | `notebooks/colab_teob_dali.ipynb` | the same on Colab |
@@ -118,7 +137,8 @@ manual workflow *Benchmark (TEOBResumS-Dali)* on GitHub Actions. That workflow a
 - [x] TEOBResumS-Dalí built and tested in CI; surrogate pipeline with mismatches and benchmarks
 - [x] Reference-time (e, l) labels with the standardised definition, cross-checked against `gw_eccentricity`
 - [x] Non-spinning surrogate: median mismatch about 4e-6 over q 1 to 3, e up to 0.2, free anomaly
-- [ ] Aligned spins to the same accuracy: compress the eccentric modulation (residual with respect to the quasi-circular waveform, eccentric harmonics, modulation functions) and sample more densely
+- [x] Aligned spins: (chi_eff, chi_a) coordinates with LOO-tuned length scales, median 1.2e-5 at 3524 waveforms
+- [ ] Bring the high-eccentricity worst case down: more points near e_max (greedy or adaptive placement), eccentric harmonics, modulation functions
 - [ ] Higher modes
 - [ ] Labels at a reference frequency (for example 10 or 20 Hz) as well as a reference time
 - [ ] Use the surrogate to study how well small eccentricity can be measured: Fisher matrix first, then Bayesian runs (with relative binning or meshfree likelihoods)

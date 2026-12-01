@@ -9,7 +9,7 @@ from .sampling import ParamSpace
 from .surrogate import Surrogate
 from .validate import validate
 
-__version__ = "0.2.0"
+__version__ = "0.3.0"
 
 __all__ = [
     "ParamSpace", "SVDBasis", "Surrogate", "Waveform", "WaveformSet",

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "ecc-surrogate"
-version = "0.2.0"
+version = "0.3.0"
 description = "Fast surrogate models for eccentric binary-black-hole waveforms (TEOBResumS-Dali)"
 readme = "README.md"
 license = "MIT"

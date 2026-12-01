@@ -90,9 +90,13 @@ residual-frequency labels, so this costs no extra model calls.
 - The eccentric correction (dlnA, dphi) vanishes at e = 0 and gets the full-dimensional
   surrogate.
 
-The motivation is the spinning case. Spins change the secular phase inside the window by
-tens of radians. Interpolating that to a relative 1e-3 in 5-D already leaves phase errors
-of a few hundredths of a radian, so the large secular part should be handled in 3-D.
+The motivation was the spinning case. Spins change the secular phase inside the window by
+tens of radians, and interpolating that to a relative 1e-3 in 5-D would already leave phase
+errors of a few hundredths of a radian. **The TEOBResumS-Dalí ablation did not bear this
+out.** On its own the split changed nothing (median 8.7e-4 against 8.5e-4 at 1768
+waveforms). It also adds nothing on top of the coordinates and tuning below (1.2e-5 either
+way at 3524). It stays as an option because it costs nothing and may matter for higher
+modes.
 
 Because the twins collapse onto a lower-dimensional space, many of them land very close to
 each other. A polyharmonic system on crowded points is badly conditioned: before the fix, a
@@ -123,6 +127,24 @@ Two optional refinements:
   - `eccsur.surrogate.loo_errors` matches brute-force leave-one-out to 1e-14.
   - The search is Nelder-Mead over log-scales on at most 800 points. Only scale ratios
     matter, because polyharmonic interpolation is invariant under uniform rescaling.
+
+**Aligned-spin result (TEOBResumS-Dalí, 5-D, 3524 waveforms; median / max white
+mismatch):**
+
+| Configuration | Median / max |
+|---|---|
+| direct | 1.7e-4 / 1.8e-2 |
+| tuned scales only | 8.9e-5 / 1.2e-2 |
+| (chi_eff, chi_a) + tuned scales | 1.2e-5 / 2.6e-3 |
+| twin split + (chi_eff, chi_a) + tuned | 1.2e-5 / 2.9e-3 |
+
+The coordinates and the tuning only help together. The tuning stretches chi_eff to 4 to 5
+times the resolution of q and e and shrinks chi_a to about half: the inspiral rate is
+governed by chi_eff, so neighbouring points must be closer in that direction. Without the
+change of coordinates the stretch would have to act along a diagonal, which a per-axis scale
+cannot express. In the non-spinning 3-D case neither the tuning nor the twin split changes
+the result much (median 4.1e-6 direct, 5.4e-6 split, 7.3e-6 split and tuned at 441
+waveforms).
 
 ## 5. Validation
 
