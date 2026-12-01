@@ -7,12 +7,16 @@ import time
 import numpy as np
 
 from .dataset import WaveformSet
-from .metrics import aligo_psd_analytic, l2_error, mismatch_psd, mismatch_white, start_frequency_hz
+from .metrics import aligo_psd_analytic, l2_error, mismatch_psd, mismatch_real_psd, mismatch_white, start_frequency_hz
+from .modes import mode_key, synthesize_polarizations
 from .surrogate import Surrogate
 
 
 def _stats(values: list[float]) -> dict:
     v = np.asarray(values, dtype=float)
+    v = v[np.isfinite(v)]
+    if len(v) == 0:
+        return {"median": float("nan"), "p95": float("nan"), "max": float("nan")}
     return {"median": float(np.median(v)), "p95": float(np.percentile(v, 95)), "max": float(v.max())}
 
 
@@ -33,8 +37,10 @@ def validate(sur: Surrogate, test: WaveformSet, total_mass=None,
     if test.space.names != sur.space.names:
         raise ValueError(f"parameter mismatch: {test.space.names} vs {sur.space.names}")
 
+    shared_hm = [lm for lm in sur.modes if lm != (2, 2) and test.higher_modes and lm in test.higher_modes]
+
     t0 = time.perf_counter()
-    amp, phase = sur.evaluate(test.params)
+    amp, phase, hm_sur = sur._eval_all(test.params)
     batch_seconds = (time.perf_counter() - t0) / len(test)
 
     single = sur.space.as_dicts(test.params[:1])[0]
@@ -59,6 +65,31 @@ def validate(sur: Surrogate, test: WaveformSet, total_mass=None,
         }
         for m in masses:
             row[_mass_key(m)] = mismatch_psd(h_true, h_sur, dt, m, f_low=f_low, psd=psd)
+        if shared_hm and hm_sur is not None:
+            true_modes = {(2, 2): h_true}
+            pred_modes = {(2, 2): h_sur}
+            for lm in shared_hm:
+                ht_lm = test.higher_modes[lm][i]
+                hs_lm = hm_sur[lm][i]
+                true_modes[lm] = ht_lm
+                pred_modes[lm] = hs_lm
+                norm_t = float(np.sqrt(np.sum(np.abs(ht_lm) ** 2)))
+                norm_s = float(np.sqrt(np.sum(np.abs(hs_lm) ** 2)))
+                # Odd-m modes vanish identically at q=1, chi1=chi2; record NaN rather than 0/0.
+                key = f"mismatch_mode_{mode_key(*lm)}"
+                if norm_t < 1e-10 * np.sqrt(np.sum(np.abs(h_true) ** 2)) or norm_s == 0.0:
+                    row[key] = float("nan")
+                else:
+                    row[key] = mismatch_white(ht_lm, hs_lm)
+            # Multi-mode polarisation mismatches at inclined (60 deg) and edge-on (90 deg) orientations.
+            for deg, iota in ((60, np.pi / 3.0), (90, np.pi / 2.0)):
+                hp_t, hc_t = synthesize_polarizations(true_modes, iota)
+                hp_s, hc_s = synthesize_polarizations(pred_modes, iota)
+                row[f"mismatch_pol{deg}_white"] = mismatch_white(hp_t - 1j * hc_t, hp_s - 1j * hc_s)
+                for m in masses:
+                    row[f"mismatch_pol{deg}_{m:g}Msun"] = mismatch_real_psd(
+                        hp_t, hp_s, dt, m, f_low=f_low, psd=psd
+                    )
         rows.append(row)
 
     metrics = [k for k in rows[0] if k != "params"]
@@ -68,8 +99,10 @@ def validate(sur: Surrogate, test: WaveformSet, total_mass=None,
     report = {
         "n_test": len(test),
         "n_train": sur.meta.get("n_train"),
+        "modes": [[int(l), int(m)] for l, m in sur.modes],
         "amp_rank": sur.amp_basis.rank,
         "phase_rank": sur.phase_basis.rank,
+        "hm_ranks": sur.meta.get("hm_ranks", {}),
         "rbf": sur.rbf_options,
         "decomposition": sur.decomposition,
         "feature_opts": sur.feature_opts,

@@ -46,17 +46,20 @@ jobs:
         run: pip install -e ".[dev]"
       - name: TEOB tests
         run: pytest -m teob -rs
-      - name: Small TEOB surrogate smoke run
+      - name: Small TEOB multi-mode, adaptive, measurability and PE smoke run
         run: |
           BOX="--backend teob --bound q 1 2 --bound ecc 0 0.15 --bound anomaly 0 6.283185307179586 --periodic anomaly \
-            --fix chi1 0 --fix chi2 0 --t-start -2000 --t-end 50 --reference-time -2000 --ecc-max 0.1 --skip-ecc-check"
+            --fix chi1 0 --fix chi2 0 --t-start -2000 --t-end 50 --reference-time -2000 --ecc-max 0.1 --modes 22,21,33,44 --skip-ecc-check"
           eccsur generate $BOX --n 48 --corners --out data/train.npz
           eccsur generate $BOX --n 12 --method uniform --seed 3 --circular-fraction 0 --out data/test.npz
-          eccsur build --train data/train.npz --out models/sur.npz
+          eccsur build --train data/train.npz --tune-scales --out models/sur.npz
           eccsur validate --model models/sur.npz --test data/test.npz --total-mass 60 --json results/ci_teob.json
-          eccsur build --train data/train.npz --decomposition circ_residual --tune-scales --out models/sur_circ.npz
+          eccsur refine --train data/train.npz --model models/sur.npz --n-add 12 --pool-size 2048 --out data/train_ref.npz
+          eccsur build --train data/train_ref.npz --decomposition circ_residual --tune-scales --out models/sur_circ.npz
           eccsur validate --model models/sur_circ.npz --test data/test.npz --total-mass 60
+          eccsur measurability --model models/sur.npz --detectors aligo aplus et_d --masses 60 100 --bias-ecc 0 0.03 --json results/ci_meas.json --plot results/ci_meas.png
+          eccsur pe-demo --model models/sur.npz --detector aplus --total-mass 60 --snr 25 --ecc 0.04 --walkers 16 --steps 60 --burn 20 --json results/ci_pe.json --plot results/ci_pe.png
       - uses: actions/upload-artifact@v7
         with:
           name: teob-smoke-report
-          path: results/ci_teob.json
+          path: results/

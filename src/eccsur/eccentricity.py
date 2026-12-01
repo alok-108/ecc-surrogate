@@ -23,7 +23,10 @@ from __future__ import annotations
 
 import numpy as np
 from scipy.interpolate import CubicSpline, make_interp_spline
+from scipy.optimize import brentq
 from scipy.signal import find_peaks
+
+from .generators import MTSUN_SI
 
 
 class EccentricityError(RuntimeError):
@@ -105,3 +108,96 @@ def measure(t, phase, t_eval, method="frequency", circ_t=None, circ_phase=None,
     i = np.clip(np.searchsorted(t_p, t_eval, side="right") - 1, 0, len(t_p) - 2)
     ell = 2.0 * np.pi * (t_eval - t_p[i]) / (t_p[i + 1] - t_p[i])
     return e_gw, np.mod(ell, 2.0 * np.pi)
+
+
+def _peters_g(e: float) -> float:
+    e2 = e * e
+    return (e ** (12.0 / 19.0)) / (1.0 - e2) * ((1.0 + (121.0 / 304.0) * e2) ** (870.0 / 2299.0))
+
+
+def evolve_ecc_peters(e1: float, f1_hz: float, f2_hz: float) -> float:
+    """Evolve orbital eccentricity from GW frequency ``f1_hz`` to ``f2_hz`` via Peters (1964).
+
+    Solves ``g(e2) = g(e1) * (f1 / f2)**(2/3)`` where
+    ``g(e) = e**(12/19) / (1 - e^2) * (1 + 121/304 e^2)**(870/2299)`` (Kepler + quadrupole
+    orbit-averaged radiation reaction). Exact in the small-eccentricity limit
+    ``e2 ~ e1 * (f1 / f2)**(19/18)``.
+    """
+    e1 = float(e1)
+    if e1 < 0.0 or e1 >= 1.0:
+        raise ValueError(f"eccentricity must lie in [0, 1), got {e1}")
+    if f1_hz <= 0.0 or f2_hz <= 0.0:
+        raise ValueError("frequencies must be positive")
+    if e1 == 0.0 or f1_hz == f2_hz:
+        return e1
+    target = _peters_g(e1) * ((f1_hz / f2_hz) ** (2.0 / 3.0))
+    if target <= 0.0:
+        return 0.0
+    hi = 0.9999
+    if _peters_g(hi) < target:
+        raise ValueError(
+            f"Peters backward evolution from e={e1:.3f} at {f1_hz:.1f} Hz to {f2_hz:.1f} Hz "
+            "exceeds e = 0.9999"
+        )
+    return float(brentq(lambda e: _peters_g(e) - target, 0.0, hi, xtol=1e-12, rtol=1e-12))
+
+
+def measure_at_frequency(
+    t: np.ndarray,
+    phase: np.ndarray,
+    total_mass: float,
+    f_ref_hz: float,
+    method: str = "frequency",
+    circ_t: np.ndarray | None = None,
+    circ_phase: np.ndarray | None = None,
+    t_max: float = -50.0,
+    rel_prominence: float = 1e-3,
+    allow_peters_extrapolation: bool = False,
+) -> dict:
+    """Measure ``(e_gw, l_gw)`` at the physical (2,2) GW frequency ``f_ref_hz`` (Hz).
+
+    Locates the time ``t_ref`` where the orbit-averaged angular frequency
+    ``0.5 * (omega_p(t) + omega_a(t))`` equals ``2 * pi * f_ref_hz * M * MTSUN_SI``.
+    If ``f_ref_hz`` falls below the earliest in-window bracket and
+    ``allow_peters_extrapolation=True``, evolves the earliest in-window measurement back
+    to ``f_ref_hz`` using :func:`evolve_ecc_peters` and sets ``extrapolated=True``.
+    """
+    t = np.asarray(t, dtype=float)
+    t_p, t_a = find_extrema(t, phase, method, circ_t, circ_phase, t_max, rel_prominence)
+    if len(t_p) < 2 or len(t_a) < 2:
+        raise EccentricityError(f"found {len(t_p)} pericentres and {len(t_a)} apocentres; need 2 of each")
+    lo, hi = float(max(t_p[0], t_a[0])), float(min(t_p[-1], t_a[-1]))
+    w_spline = CubicSpline(t, omega22(t, phase))
+    wp = _through(t_p, w_spline(t_p))
+    wa = _through(t_a, w_spline(t_a))
+
+    def f_sec(ts: float) -> float:
+        return float(0.5 * (wp(ts) + wa(ts)) / (2.0 * np.pi * total_mass * MTSUN_SI))
+
+    f_lo, f_hi = f_sec(lo), f_sec(hi)
+    if f_lo <= f_ref_hz <= f_hi:
+        t_star = float(brentq(lambda ts: f_sec(ts) - f_ref_hz, lo, hi, xtol=1e-6))
+        e_arr, ell_arr = measure(t, phase, t_star, method, circ_t, circ_phase, t_max, rel_prominence)
+        return {
+            "e_gw": float(e_arr[0]),
+            "l_gw": float(ell_arr[0]),
+            "t_ref_M": t_star,
+            "f_ref_hz": float(f_ref_hz),
+            "f_window_hz": (f_lo, f_hi),
+            "extrapolated": False,
+        }
+    if allow_peters_extrapolation and f_ref_hz < f_lo:
+        e_arr, ell_arr = measure(t, phase, lo, method, circ_t, circ_phase, t_max, rel_prominence)
+        e_mapped = evolve_ecc_peters(float(e_arr[0]), f_lo, f_ref_hz)
+        return {
+            "e_gw": float(e_mapped),
+            "l_gw": float("nan"),
+            "t_ref_M": lo,
+            "f_ref_hz": float(f_ref_hz),
+            "f_window_hz": (f_lo, f_hi),
+            "extrapolated": True,
+        }
+    raise EccentricityError(
+        f"f_ref={f_ref_hz:.2f} Hz is outside the measurable frequency span [{f_lo:.2f}, {f_hi:.2f}] Hz "
+        f"at M={total_mass:g} Msun"
+    )

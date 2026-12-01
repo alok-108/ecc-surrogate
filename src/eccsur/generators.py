@@ -26,6 +26,8 @@ import numpy as np
 from scipy.integrate import solve_ivp
 from scipy.interpolate import CubicSpline
 
+from .modes import from_coorbital, mode_to_k, parse_modes, synthesize_polarizations, to_coorbital
+
 MTSUN_SI = 4.925490947641267e-06  # G * Msun / c^3 in seconds
 
 TEOB_INSTALL_HINT = (
@@ -39,7 +41,7 @@ TEOB_INSTALL_HINT = (
 
 @dataclass
 class Waveform:
-    """A single (2,2)-mode waveform, h22 = amp * exp(-1j * phase)."""
+    """A single waveform: (2,2) mode ``h22 = amp * exp(-1j * phase)`` plus optional higher modes."""
 
     t: np.ndarray
     amp: np.ndarray
@@ -47,13 +49,42 @@ class Waveform:
     t_ref: float = 0.0  # alignment time: amplitude peak (teob) or end of inspiral (toy)
     params: dict = field(default_factory=dict)
     dyn: dict | None = None  # optional orbital variables on the same grid (toy: e, mean_anomaly)
+    higher_modes: dict[tuple[int, int], np.ndarray] | None = None  # (l, m) -> complex h_{lm}(t)
 
     @property
     def h22(self) -> np.ndarray:
         return self.amp * np.exp(-1j * self.phase)
 
+    @property
+    def modes(self) -> tuple[tuple[int, int], ...]:
+        if not self.higher_modes:
+            return ((2, 2),)
+        return ((2, 2),) + tuple(self.higher_modes.keys())
+
+    def mode(self, l: int, m: int) -> np.ndarray:
+        if (l, m) == (2, 2):
+            return self.h22
+        if self.higher_modes and (l, m) in self.higher_modes:
+            return self.higher_modes[(l, m)]
+        raise KeyError(f"mode ({l}, {m}) not present; available: {self.modes}")
+
+    def all_modes(self) -> dict[tuple[int, int], np.ndarray]:
+        out: dict[tuple[int, int], np.ndarray] = {(2, 2): self.h22}
+        if self.higher_modes:
+            out.update(self.higher_modes)
+        return out
+
+    def polarizations(self, inclination: float, phi_ref: float = 0.0) -> tuple[np.ndarray, np.ndarray]:
+        """Synthesise ``(h_plus, h_cross)`` from all stored modes at ``(inclination, phi_ref)``."""
+        return synthesize_polarizations(self.all_modes(), inclination, phi_ref)
+
     def resample(self, t_grid: np.ndarray) -> "Waveform":
-        """Shift so ``t_ref`` sits at t = 0, set phase(0) = 0, interpolate onto ``t_grid``."""
+        """Shift so ``t_ref`` sits at t = 0, set phase(0) = 0, interpolate onto ``t_grid``.
+
+        Higher modes are interpolated in the co-orbital frame ``h_{lm} exp(+i (m/2) phi_22)``
+        and rotated back with the shifted ``phi_22``, preserving exact relative mode phases
+        and remaining smooth through zero amplitude (e.g. odd-m modes at equal mass/spin).
+        """
         t_grid = np.asarray(t_grid, dtype=float)
         tt = self.t - self.t_ref
         if t_grid[0] < tt[0] - 1e-9 or t_grid[-1] > tt[-1] + 1e-9:
@@ -64,7 +95,15 @@ class Waveform:
         amp = CubicSpline(tt, self.amp)(t_grid)
         phase_spline = CubicSpline(tt, self.phase)
         phase = phase_spline(t_grid) - phase_spline(0.0)
-        return Waveform(t_grid.copy(), amp, phase, 0.0, dict(self.params))
+        hm_out: dict[tuple[int, int], np.ndarray] | None = None
+        if self.higher_modes:
+            hm_out = {}
+            for (l, m), h_lm in self.higher_modes.items():
+                h_co = to_coorbital(h_lm, self.phase, m)
+                re = CubicSpline(tt, h_co.real)(t_grid)
+                im = CubicSpline(tt, h_co.imag)(t_grid)
+                hm_out[(l, m)] = from_coorbital(re + 1j * im, phase, m)
+        return Waveform(t_grid.copy(), amp, phase, 0.0, dict(self.params), higher_modes=hm_out)
 
 
 # --------------------------------------------------------------------------- toy
@@ -87,6 +126,7 @@ def toy_newtonian(
     f0: float = 0.004,
     dt: float = 0.5,
     a_end: float = 6.0,
+    modes=None,
 ) -> Waveform:
     """Leading-order eccentric inspiral (development backend, not physics).
 
@@ -152,9 +192,33 @@ def toy_newtonian(
     amp = 4.0 * np.sqrt(np.pi / 5.0) * nu * np.abs(c)
     phase = 2.0 * orb_phase - np.unwrap(np.angle(c))
 
+    mode_list = parse_modes(modes)
+    hm: dict[tuple[int, int], np.ndarray] | None = None
+    if len(mode_list) > 1:
+        # Synthetic eccentric higher modes for pipeline development/testing only (not PN-accurate):
+        # odd-m modes carry the antisymmetric mass-ratio factor delta = (q - 1)/(q + 1) so they
+        # vanish smoothly at q = 1, exercising co-orbital zero-crossing interpolation.
+        delta = (q - 1.0) / (q + 1.0)
+        v = r ** (-0.5)
+        hm = {}
+        for l, m in mode_list:
+            if (l, m) == (2, 2):
+                continue
+            c_lm = 1.0 / r + (r * orb_freq) ** 2 - rdot**2 + 1j * m * r * rdot * orb_freq
+            if (l, m) == (2, 1):
+                scale = -1j * (4.0 / 3.0) * np.sqrt(np.pi / 5.0) * nu * delta * v
+            elif (l, m) == (3, 3):
+                scale = -3.0 * np.sqrt(15.0 * np.pi / 14.0) * nu * delta * v
+            elif (l, m) == (4, 4):
+                scale = -4.0 * np.sqrt(np.pi / 7.0) * nu * (1.0 - 3.0 * nu) * (v**2)
+            else:
+                sym = delta if (m % 2 == 1) else (1.0 - 2.0 * nu)
+                scale = -2.0 * nu * sym * (v ** max(1, l - 2))
+            hm[(l, m)] = scale * c_lm * np.exp(-1j * m * orb_phase)
+
     params = dict(q=q, ecc=ecc, anomaly=anomaly, chi1=chi1, chi2=chi2, f0=f0)
     dyn = {"e": e, "mean_anomaly": mean_anom, "a": a}
-    return Waveform(t, amp, phase, t_ref=t_end, params=params, dyn=dyn)
+    return Waveform(t, amp, phase, t_ref=t_end, params=params, dyn=dyn, higher_modes=hm)
 
 
 # -------------------------------------------------------------------------- teob
@@ -194,18 +258,23 @@ def teob_dali(
     f0: float = 0.004,
     ecc_freq: int = 3,
     extra_pars: dict | None = None,
+    modes=None,
 ) -> Waveform:
-    """(2,2) mode from TEOBResumS-Dalí in geometric units, aligned at the amplitude peak.
+    """Multipoles from TEOBResumS-Dalí in geometric units, aligned at the (2,2) amplitude peak.
 
     Parameters follow the TEOBResumS Python interface (Dali branch): ``anomaly`` is the
     true anomaly at the start (TEOBResumS default pi), ``f0`` is the starting M*f_GW, and
     ``ecc_freq`` says where ``f0`` is measured: 0 periastron, 1 average, 2 apastron,
-    3 orbit-averaged (the TEOBResumS default).
+    3 orbit-averaged (the TEOBResumS default). ``modes`` selects which ``(l, m)`` multipoles
+    to compute in a single EOB evolution (always including ``(2, 2)``).
     """
     try:
         import EOBRun_module
     except ImportError as exc:
         raise ImportError(TEOB_INSTALL_HINT) from exc
+
+    mode_list = parse_modes(modes)
+    use_mode_lm = [mode_to_k(l, m) for l, m in mode_list]
 
     pars = {
         "M": 1.0,
@@ -221,7 +290,7 @@ def teob_dali(
         "use_geometric_units": "yes",
         "initial_frequency": float(f0),
         "interp_uniform_grid": "no",
-        "use_mode_lm": [1],  # TEOBResumS index k=1 is the (2,2) mode
+        "use_mode_lm": use_mode_lm,  # k=1 is (2,2); see eccsur.modes.mode_to_k
         "arg_out": "yes",
     }
     if extra_pars:
@@ -235,8 +304,20 @@ def teob_dali(
     keep = np.concatenate([[True], np.diff(t) > 0])  # splines need strictly increasing t
     t, amp, phase = t[keep], amp[keep], phase[keep]
 
+    hm: dict[tuple[int, int], np.ndarray] | None = None
+    if len(mode_list) > 1:
+        hm = {}
+        for l, m in mode_list:
+            if (l, m) == (2, 2):
+                continue
+            k_str = str(mode_to_k(l, m))
+            a_lm = np.asarray(hlm[k_str][0], dtype=float)[keep]
+            p_lm = np.asarray(hlm[k_str][1], dtype=float)[keep]
+            # Odd-m modes vanish identically at equal mass/spin; guard against NaN phase at amp==0.
+            hm[(l, m)] = np.where(a_lm == 0.0, 0.0 + 0.0j, a_lm * np.exp(-1j * np.nan_to_num(p_lm)))
+
     params = dict(q=q, ecc=ecc, anomaly=anomaly, chi1=chi1, chi2=chi2, f0=f0, ecc_freq=ecc_freq)
-    return Waveform(t, amp, phase, t_ref=_refine_peak(t, amp), params=params)
+    return Waveform(t, amp, phase, t_ref=_refine_peak(t, amp), params=params, higher_modes=hm)
 
 
 def count_amplitude_bumps(wf: Waveform, frac: float = 0.5) -> int:

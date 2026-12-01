@@ -21,13 +21,21 @@ on:
         description: "Override training sizes (space separated); empty = defaults"
         type: string
         default: ""
+      run_v04_science:
+        description: "Run v0.4.0 multi-mode, adaptive enrichment, measurability and PE suite"
+        type: boolean
+        default: false
+      only_v04_science:
+        description: "Run ONLY the v0.4.0 science suite (skip legacy convergence matrix)"
+        type: boolean
+        default: false
 
 env:
   TEOB_TAG: v1.1.2-Dali
 
 jobs:
   convergence:
-    if: ${{ !inputs.only_crosscheck }}
+    if: ${{ !inputs.only_crosscheck && !inputs.only_v04_science }}
     runs-on: ubuntu-latest
     timeout-minutes: 120
     strategy:
@@ -58,7 +66,7 @@ jobs:
           path: results/
 
   crosscheck:
-    if: ${{ inputs.only_crosscheck || contains(inputs.experiments, 'reference') }}
+    if: ${{ !inputs.only_v04_science && (inputs.only_crosscheck || contains(inputs.experiments, 'reference')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -85,7 +93,7 @@ jobs:
 
   summary:
     needs: convergence
-    if: ${{ always() && !inputs.only_crosscheck }}
+    if: ${{ always() && !inputs.only_crosscheck && !inputs.only_v04_science }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -103,3 +111,28 @@ jobs:
         with:
           name: bench-summary
           path: summary/
+
+  v04-science:
+    if: ${{ inputs.run_v04_science || inputs.only_v04_science }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Install GSL and build TEOBResumS-Dali
+        run: |
+          sudo apt-get update && sudo apt-get install -y libgsl-dev
+          python -m pip install --upgrade pip setuptools numpy
+          git clone --depth 1 --branch "$TEOB_TAG" https://github.com/teobresums/teobresums.git /tmp/teobresums
+          (cd /tmp/teobresums/Python && pip install .)
+          pip install -e ".[dev]"
+          python -c "from eccsur.generators import check_eccentric_support; check_eccentric_support(); print('Dali OK')"
+      - name: Run v0.4.0 multi-mode, adaptive, measurability and PE suite
+        run: python benchmarks/run_v04_science.py --backend teob --out results/v04 --jobs "$(nproc)"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: bench-v04-science
+          path: results/v04/

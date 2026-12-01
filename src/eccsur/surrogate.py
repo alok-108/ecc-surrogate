@@ -29,6 +29,7 @@ from scipy.spatial.distance import cdist
 
 from .dataset import WaveformSet
 from .generators import Waveform
+from .modes import from_coorbital, to_coorbital
 from .reduced_basis import SVDBasis
 from .sampling import ParamSpace
 
@@ -127,12 +128,14 @@ def thin_points(F: np.ndarray, min_sep: float) -> np.ndarray:
 
 
 class Surrogate:
-    """Maps a parameter point to the aligned (2,2) mode on a fixed time grid."""
+    """Maps a parameter point to the aligned (2,2) mode (and optional higher modes) on a fixed time grid."""
 
     def __init__(self, space: ParamSpace, t: np.ndarray, amp_basis: SVDBasis,
                  phase_basis: SVDBasis, X_train: np.ndarray, coeffs: np.ndarray,
                  rbf_options: dict, meta: dict | None = None, feature_opts: dict | None = None,
-                 circ: "Surrogate | None" = None):
+                 circ: "Surrogate | None" = None,
+                 hm_bases: dict[tuple[int, int], tuple[SVDBasis, SVDBasis]] | None = None,
+                 hm_coeffs: np.ndarray | None = None):
         self.space = space
         self.t = np.asarray(t, dtype=float)
         self.amp_basis = amp_basis
@@ -143,22 +146,63 @@ class Surrogate:
         self.meta = dict(meta or {})
         self.feature_opts = {"spin_basis": None, "scales": None, **(feature_opts or {})}
         self.circ = circ
-        self._rbf = RBFInterpolator(self._features(self.X_train), self.coeffs, **self.rbf_options)
+        self.hm_bases = dict(hm_bases) if hm_bases else None
+        self.hm_coeffs = None if hm_coeffs is None else np.asarray(hm_coeffs, dtype=float)
+        # Stack (2,2) and higher-mode coefficients into one RBFInterpolator so all modes share
+        # a single LU factorisation and a single kernel evaluation per call.
+        all_coeffs = self.coeffs if self.hm_coeffs is None else np.hstack([self.coeffs, self.hm_coeffs])
+        self._rbf = RBFInterpolator(self._features(self.X_train), all_coeffs, **self.rbf_options)
 
     @property
     def decomposition(self) -> str:
         return "direct" if self.circ is None else "circ_residual"
 
+    @property
+    def modes(self) -> tuple[tuple[int, int], ...]:
+        if not self.hm_bases:
+            return ((2, 2),)
+        return ((2, 2),) + tuple(self.hm_bases.keys())
+
     def _features(self, X: np.ndarray) -> np.ndarray:
         return self.space.features(X, spin_basis=self.feature_opts["spin_basis"],
                                    scales=self.feature_opts["scales"])
 
+    def loo_residuals(self) -> np.ndarray:
+        """Exact weighted Rippa leave-one-out residual norm at every training point (shape (N,))."""
+        kernel = self.rbf_options.get("kernel", "quintic")
+        if kernel not in _POLYHARMONIC or self.rbf_options.get("smoothing", 0.0) != 0.0:
+            raise ValueError("exact LOO residuals require a polyharmonic kernel with smoothing=0")
+        F = self._features(self.X_train)
+        E = loo_errors(F, self.coeffs, kernel)
+        k = self.amp_basis.rank
+        amp_scale = float(np.mean(self.amp_basis.mean**2)) or 1.0
+        amp_w = 1.0 if self.circ is not None else 1.0 / amp_scale
+        weights = np.concatenate([np.full(k, amp_w), np.ones(self.phase_basis.rank)])
+        return np.sqrt(np.sum((E**2) * weights, axis=1))
+
     # ----------------------------------------------------------------------- fit
+
+    @staticmethod
+    def _fit_higher_modes(train: WaveformSet, hm_rtol: float, max_rank: int | None):
+        if not train.higher_modes:
+            return None, None, {}
+        hm_bases: dict[tuple[int, int], tuple[SVDBasis, SVDBasis]] = {}
+        coeff_blocks: list[np.ndarray] = []
+        hm_ranks: dict[str, list[int]] = {}
+        for (l, m), h_lm in train.higher_modes.items():
+            h_co = to_coorbital(h_lm, train.phase, m)
+            re_b = SVDBasis.fit(h_co.real, hm_rtol, max_rank)
+            im_b = SVDBasis.fit(h_co.imag, hm_rtol, max_rank)
+            hm_bases[(l, m)] = (re_b, im_b)
+            coeff_blocks.append(re_b.project(h_co.real))
+            coeff_blocks.append(im_b.project(h_co.imag))
+            hm_ranks[f"{l}{m}"] = [re_b.rank, im_b.rank]
+        return hm_bases, np.hstack(coeff_blocks), hm_ranks
 
     @classmethod
     def _fit_component(cls, space, t, X, amp_data, phase_data, *, amp_rtol, phase_rtol,
                        rbf_options, max_rank, spin_basis, tune, amp_weight, meta, circ=None,
-                       tune_points=800):
+                       tune_points=800, hm_bases=None, hm_coeffs=None):
         amp_b = SVDBasis.fit(amp_data, amp_rtol, max_rank)
         ph_b = SVDBasis.fit(phase_data, phase_rtol, max_rank)
         coeffs = np.hstack([amp_b.project(amp_data), ph_b.project(phase_data)])
@@ -170,7 +214,8 @@ class Surrogate:
                                             rbf_options["kernel"], max_points=tune_points)
         meta = {**meta, "amp_rank": amp_b.rank, "phase_rank": ph_b.rank, "tune": tune_info}
         feature_opts = {"spin_basis": spin_basis, "scales": None if scales is None else scales.tolist()}
-        return cls(space, t, amp_b, ph_b, X, coeffs, rbf_options, meta, feature_opts, circ)
+        return cls(space, t, amp_b, ph_b, X, coeffs, rbf_options, meta, feature_opts, circ,
+                   hm_bases=hm_bases, hm_coeffs=hm_coeffs)
 
     @classmethod
     def fit(cls, train: WaveformSet, amp_rtol: float = 1e-4, phase_rtol: float = 1e-6,
@@ -179,7 +224,7 @@ class Surrogate:
             neighbors: int | None = None, max_rank: int | None = None,
             decomposition: str = "direct", spin_basis: str | None = None,
             tune_scales: bool = False, circ_min_sep: float = 0.02,
-            tune_points: int = 800) -> "Surrogate":
+            tune_points: int = 800, hm_rtol: float = 1e-4) -> "Surrogate":
         rbf_options = {"kernel": kernel, "smoothing": smoothing}
         for key, val in (("degree", degree), ("epsilon", epsilon), ("neighbors", neighbors)):
             if val is not None:
@@ -189,8 +234,12 @@ class Surrogate:
         common = dict(amp_rtol=amp_rtol, phase_rtol=phase_rtol, rbf_options=rbf_options,
                       max_rank=max_rank, spin_basis=spin_basis, tune=tune_scales,
                       tune_points=tune_points)
+        hm_bases, hm_coeffs, hm_ranks = cls._fit_higher_modes(train, hm_rtol, max_rank)
         meta = {
             "n_train": len(train), "amp_rtol": amp_rtol, "phase_rtol": phase_rtol,
+            "hm_rtol": hm_rtol if hm_bases else None,
+            "modes": [[int(l), int(m)] for l, m in train.modes],
+            "hm_ranks": hm_ranks,
             "decomposition": decomposition,
             "train_meta": {k: v for k, v in train.meta.items() if k not in ("failed", "gen_params")},
         }
@@ -198,7 +247,8 @@ class Surrogate:
         if decomposition == "direct":
             amp_weight = 1.0 / float(np.mean(train.amp**2))  # amplitude errors count as relative
             return cls._fit_component(train.space, train.t, train.params, train.amp, train.phase,
-                                      amp_weight=amp_weight, meta=meta, **common)
+                                      amp_weight=amp_weight, meta=meta,
+                                      hm_bases=hm_bases, hm_coeffs=hm_coeffs, **common)
         if decomposition != "circ_residual":
             raise ValueError(f"unknown decomposition {decomposition!r}")
         if train.circ_amp is None or len(train.circ_amp) != len(train):
@@ -220,7 +270,8 @@ class Surrogate:
         meta.update({"circ_n_train": int(len(sel)), "circ_amp_rank": circ.amp_basis.rank,
                      "circ_phase_rank": circ.phase_basis.rank})
         return cls._fit_component(train.space, train.t, train.params, d_lnamp, d_phase,
-                                  amp_weight=1.0, meta=meta, circ=circ, **common)
+                                  amp_weight=1.0, meta=meta, circ=circ,
+                                  hm_bases=hm_bases, hm_coeffs=hm_coeffs, **common)
 
     # ------------------------------------------------------------------ evaluate
 
@@ -234,10 +285,35 @@ class Surrogate:
     def _component(self, X: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
         c = self._rbf(self._features(X))
         k = self.amp_basis.rank
-        return self.amp_basis.reconstruct(c[:, :k]), self.phase_basis.reconstruct(c[:, k:])
+        p_end = k + self.phase_basis.rank
+        return self.amp_basis.reconstruct(c[:, :k]), self.phase_basis.reconstruct(c[:, k:p_end])
+
+    def _eval_all(self, X: np.ndarray) -> tuple[np.ndarray, np.ndarray, dict[tuple[int, int], np.ndarray] | None]:
+        X = self._as_matrix(X)
+        if not np.all(self.space.contains(X)):
+            raise ValueError("parameter point outside the training box; the surrogate does not extrapolate")
+        c = self._rbf(self._features(X))
+        k = self.amp_basis.rank
+        p_end = k + self.phase_basis.rank
+        a = self.amp_basis.reconstruct(c[:, :k])
+        p = self.phase_basis.reconstruct(c[:, k:p_end])
+        if self.circ is not None:
+            ac, pc = self.circ._component(X[:, [self.space.names.index(n) for n in self.circ.space.names]])
+            a, p = ac * np.exp(a), pc + p
+        if not self.hm_bases:
+            return a, p, None
+        hm: dict[tuple[int, int], np.ndarray] = {}
+        col = p_end
+        for (l, m), (re_b, im_b) in self.hm_bases.items():
+            re_co = re_b.reconstruct(c[:, col : col + re_b.rank])
+            col += re_b.rank
+            im_co = im_b.reconstruct(c[:, col : col + im_b.rank])
+            col += im_b.rank
+            hm[(l, m)] = from_coorbital(re_co + 1j * im_co, p, m)
+        return a, p, hm
 
     def evaluate(self, X) -> tuple[np.ndarray, np.ndarray]:
-        """Amplitude and phase arrays of shape (n, L) for n parameter points."""
+        """Amplitude and phase arrays of shape (n, L) for the (2,2) mode at n parameter points."""
         X = self._as_matrix(X)
         if not np.all(self.space.contains(X)):
             raise ValueError("parameter point outside the training box; the surrogate does not extrapolate")
@@ -247,19 +323,33 @@ class Surrogate:
         ac, pc = self.circ._component(X[:, [self.space.names.index(n) for n in self.circ.space.names]])
         return ac * np.exp(a), pc + p
 
+    def evaluate_modes(self, X) -> dict[tuple[int, int], np.ndarray]:
+        """Complex multipoles ``{(l, m): array(n, L)}`` for all modes in ``self.modes``."""
+        a, p, hm = self._eval_all(X)
+        out: dict[tuple[int, int], np.ndarray] = {(2, 2): a * np.exp(-1j * p)}
+        if hm:
+            out.update(hm)
+        return out
+
+    def polarizations(self, inclination: float, phi_ref: float = 0.0, **params) -> tuple[np.ndarray, np.ndarray]:
+        """Single-point ``(h_plus, h_cross)`` polarizations from all stored modes."""
+        return self(**params).polarizations(inclination, phi_ref)
+
     def __call__(self, **params) -> Waveform:
         """Single waveform: ``sur(q=2.0, ecc=0.1, anomaly=1.0)``. Fixed parameters may be omitted."""
         missing = [n for n in self.space.names if n not in params]
         if missing:
             raise TypeError(f"missing parameters: {missing}")
-        amp, phase = self.evaluate([params])
-        return Waveform(self.t, amp[0], phase[0], 0.0, {**self.space.fixed, **params})
+        amp, phase, hm = self._eval_all([params])
+        hm_one = None if not hm else {lm: arr[0] for lm, arr in hm.items()}
+        return Waveform(self.t, amp[0], phase[0], 0.0, {**self.space.fixed, **params}, higher_modes=hm_one)
 
     # ---------------------------------------------------------------------- io
 
     def _state(self, prefix: str = ""):
         header = {"space": self.space.to_json(), "rbf_options": self.rbf_options,
-                  "meta": self.meta, "feature_opts": self.feature_opts, "circ": None}
+                  "meta": self.meta, "feature_opts": self.feature_opts, "circ": None,
+                  "hm_modes": None}
         arrays = {
             f"{prefix}t": self.t, f"{prefix}X_train": self.X_train, f"{prefix}coeffs": self.coeffs,
             f"{prefix}amp_mean": self.amp_basis.mean, f"{prefix}amp_vectors": self.amp_basis.vectors,
@@ -268,6 +358,17 @@ class Surrogate:
             f"{prefix}phase_vectors": self.phase_basis.vectors,
             f"{prefix}phase_sv": self.phase_basis.singular_values,
         }
+        if self.hm_bases and self.hm_coeffs is not None:
+            header["hm_modes"] = [[int(l), int(m)] for l, m in self.hm_bases]
+            arrays[f"{prefix}hm_coeffs"] = self.hm_coeffs
+            for (l, m), (re_b, im_b) in self.hm_bases.items():
+                tag = f"{prefix}hm_{l}_{m}_"
+                arrays[f"{tag}re_mean"] = re_b.mean
+                arrays[f"{tag}re_vectors"] = re_b.vectors
+                arrays[f"{tag}re_sv"] = re_b.singular_values
+                arrays[f"{tag}im_mean"] = im_b.mean
+                arrays[f"{tag}im_vectors"] = im_b.vectors
+                arrays[f"{tag}im_sv"] = im_b.singular_values
         if self.circ is not None:
             header["circ"], circ_arrays = self.circ._state(prefix + "circ_")
             arrays.update(circ_arrays)
@@ -284,9 +385,20 @@ class Surrogate:
         circ = cls._from_state(header["circ"], z, prefix + "circ_") if header.get("circ") else None
         amp = SVDBasis(z[prefix + "amp_mean"], z[prefix + "amp_vectors"], z[prefix + "amp_sv"])
         phase = SVDBasis(z[prefix + "phase_mean"], z[prefix + "phase_vectors"], z[prefix + "phase_sv"])
+        hm_bases = None
+        hm_coeffs = None
+        if header.get("hm_modes"):
+            hm_bases = {}
+            for l, m in header["hm_modes"]:
+                tag = f"{prefix}hm_{l}_{m}_"
+                re_b = SVDBasis(z[f"{tag}re_mean"], z[f"{tag}re_vectors"], z[f"{tag}re_sv"])
+                im_b = SVDBasis(z[f"{tag}im_mean"], z[f"{tag}im_vectors"], z[f"{tag}im_sv"])
+                hm_bases[(int(l), int(m))] = (re_b, im_b)
+            hm_coeffs = z[f"{prefix}hm_coeffs"]
         return cls(ParamSpace.from_json(header["space"]), z[prefix + "t"], amp, phase,
                    z[prefix + "X_train"], z[prefix + "coeffs"], header["rbf_options"],
-                   header["meta"], header.get("feature_opts"), circ)
+                   header["meta"], header.get("feature_opts"), circ,
+                   hm_bases=hm_bases, hm_coeffs=hm_coeffs)
 
     @classmethod
     def load(cls, path: str | Path) -> "Surrogate":
