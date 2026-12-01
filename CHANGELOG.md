@@ -1,5 +1,32 @@
 # Changelog
 
+## 0.4.0 (2026-12-01)
+
+- **Multi-mode aligned-spin eccentric surrogate (`eccsur.modes`).** Adds co-orbital-frame
+  interpolation (`h^{co}_{lm} = h_{lm} exp(+i (m/2) phi_22)`) for arbitrary higher modes
+  (benchmarked on `(2,2), (2,1), (3,3), (4,4)` in 5-D aligned-spin TEOBResumS-Dalí), stacked
+  into one shared-kernel RBF evaluation (`1.7–2.0 ms` single call for all 4 modes). Includes
+  Wigner-d spin-weighted spherical harmonics `${}_{-2}Y_{\ell m}` and polarization synthesis
+  verified to `< 1e-12` against TEOBResumS `compute_hpc`, plus per-mode and inclined
+  polarization (`60°`, `90°`) validation metrics.
+- **LOO-guided adaptive enrichment (`eccsur.adaptive`, `eccsur refine`).** Uses exact Rippa
+  LOO residuals with kriging-believer batch selection, empirical `e_ref -> e0` inversion,
+  and node-crowding protection. On 5-D 4-mode TEOBResumS-Dalí (`N ~ 2100`), two rounds cut
+  worst-case mismatch by 2.3x–3.6x on `(2,2)` and 4-mode polarizations and 7.4x on `(2,1)`
+  vs uniform Sobol at equal budget.
+- **Residual eccentricity measurability & Cutler–Vallisneri spin bias (`eccsur.measurability`,
+  `eccsur measurability`).** Fixed-grid Fisher matrix in smooth Cartesian `(e_x, e_y)`
+  coordinates across official `aLIGO`, `LIGO A+ / LIGO-India`, `CE 40 km`, and `ET-D` PSDs;
+  reference-frequency eccentricity mapping (`measure_at_frequency`, `evolve_ecc_peters`);
+  higher-mode degeneracy-breaking analysis (`3.45x` tighter `sigma(chi_eff)` at `85°`); and
+  Cutler–Vallisneri circular-template spin bias showing `|Delta chi_eff| > 1 sigma` at
+  `e_ref ~ 0.017` (`SNR = 50`) and `0.042` (`SNR = 20`) in `LIGO A+`.
+- **Relative-binning likelihood & Bayesian PE (`eccsur.likelihood`, `eccsur pe-demo`).**
+  Exact and sparse-DFT relative-binning likelihoods (`77` bins, `< 0.1%` log-likelihood
+  difference) with pure-NumPy affine-invariant ensemble MCMC. Zero-inverse-crime recovery of
+  a held-out TEOBResumS-Dalí signal (`e_ref = 0.0603`, `SNR = 25`, `LIGO A+`) recovers
+  `e_ref = 0.0588 ± 0.0264` in `16.9 s` on CPU.
+
 ## 0.3.0 (2026-12-01)
 
 - **Aligned spins.** Interpolating in (chi_eff, chi_a) (`--spin-basis eff`) with per-parameter

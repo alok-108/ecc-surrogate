@@ -82,6 +82,8 @@ def test_fisher_snr_scaling_and_circular_limit(ref_hm_surrogate):
     r20 = fisher_analysis(ref_hm_surrogate, p_zero, total_mass=60.0, snr=20.0, psd="aligo")
     r40 = fisher_analysis(ref_hm_surrogate, p_zero, total_mass=60.0, snr=40.0, psd="aligo")
     assert np.isfinite(r20.sigma_e) and r20.sigma_e > 0.0
+    for rho in r20.correlations.values():
+        assert abs(rho) <= 1.0 + 1e-9
     assert r40.sigma_e == pytest.approx(0.5 * r20.sigma_e, rel=1e-10)
     assert r40.e_min_3sigma == pytest.approx(0.5 * r20.e_min_3sigma, rel=1e-10)
 

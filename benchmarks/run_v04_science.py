@@ -105,14 +105,16 @@ def _plot_adaptive_comparison(rep_base: dict, rep_unif: dict, rep_adap: dict, pa
     ]
     reps = [rep_base, rep_unif, rep_adap]
     keys = [
-        ("mismatch_white", "(2,2) white"),
-        ("mismatch_psd_60Msun", "(2,2) aLIGO 60 Msun"),
-        ("mismatch_pol60_60Msun", "HM pol (60 deg) 60 Msun"),
-        ("mismatch_pol90_60Msun", "HM pol (90 deg) 60 Msun"),
+        ("mismatch_white", "(2,2)\nwhite"),
+        ("mismatch_psd_60Msun", "(2,2)\naLIGO 60 Msun"),
+        ("mismatch_mode_33", "(3,3)\nwhite"),
+        ("mismatch_mode_44", "(4,4)\nwhite"),
+        ("mismatch_pol60_60Msun", "4-mode pol (60 deg)\naLIGO 60 Msun"),
+        ("mismatch_pol90_60Msun", "4-mode pol (90 deg)\naLIGO 60 Msun"),
     ]
     keys = [(k, lbl) for k, lbl in keys if k in rep_adap["summary"]]
 
-    fig, axes = plt.subplots(1, 2, figsize=(11.0, 4.4))
+    fig, axes = plt.subplots(1, 2, figsize=(12.2, 4.6))
     x = np.arange(len(keys))
     width = 0.25
     colors = ["#7f8c8d", "#2980b9", "#27ae60"]

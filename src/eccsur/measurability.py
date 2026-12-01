@@ -429,12 +429,13 @@ def fisher_analysis(
             g_e = np.zeros(p)
             g_e[ix] = 1.0
         sigma["e_ref"] = sigma_e
-        if g_chieff is not None and sigma["chi_eff"] > 0 and sigma_e > 0:
-            correlations["e_chi_eff"] = float((g_e @ cov @ g_chieff) / (sigma_e * sigma["chi_eff"]))
-        if "M_tot" in names and sigma["M_tot"] > 0 and sigma_e > 0:
+        sig_ge = float(np.sqrt(max(g_e @ cov @ g_e, 0.0)))
+        if g_chieff is not None and sigma["chi_eff"] > 0 and sig_ge > 0:
+            correlations["e_chi_eff"] = float((g_e @ cov @ g_chieff) / (sig_ge * sigma["chi_eff"]))
+        if "M_tot" in names and sigma["M_tot"] > 0 and sig_ge > 0:
             g_m = np.zeros(p)
             g_m[names.index("M_tot")] = 1.0
-            correlations["e_M_tot"] = float((g_e @ cov @ g_m) / (sigma_e * sigma["M_tot"]))
+            correlations["e_M_tot"] = float((g_e @ cov @ g_m) / (sig_ge * sigma["M_tot"]))
     elif "ecc" in names:
         ie = names.index("ecc")
         sigma_e = sigma["ecc"]

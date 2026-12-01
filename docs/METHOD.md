@@ -156,15 +156,74 @@ Held-out points are drawn uniformly, with a different seed from training. Report
 - L2 error, maximum phase error and maximum amplitude error;
 - time per surrogate call compared with time per model call (model time excludes labelling).
 
-## 6. Known limits and next steps
+## 6. Higher modes in the co-orbital frame (`eccsur.modes`)
 
-- (2,2) mode only. Higher modes are next, starting from the same labels.
-- The SVD rank is high. Splitting the waveform into eccentric harmonics (gwharmone,
-  arXiv:2504.12420) or modulation functions (gwNRHME, arXiv:2604.17868) could compress it
-  further.
-- e_ref is defined at a time, not a frequency. To label at a frequency (for example 20 Hz for
-  a given mass), measure on the surrogate output with `eccsur.measure_eccentricity`, which
-  is fast.
-- The surrogate is only as good as TEOBResumS-Dalí. The eccentric part of its radiation
-  reaction carries a Newtonian prefactor, and its error against NR is about 1% in some cases.
-  Systematics against NR are a separate study.
+Higher multipoles `(l, m)` (tested on `(2,1), (3,3), (4,4)` alongside `(2,2)`) are computed
+in the same `TEOBResumS-Dalí` call via `use_mode_lm` (`k = l*(l-1)//2 + m - 2`).
+
+Directly interpolating `(amp_lm, phase_lm)` fails for odd-`m` modes (`(2,1), (3,3)`) because
+they vanish by symmetry at `q = 1, chi1 = chi2` and change sign across `chi1 - chi2 = 0`,
+creating a discontinuous phase jump of `pi`. Instead, each higher mode is transformed into
+the co-orbital frame using the `(2,2)` phase:
+
+    h^{co}_{lm}(t) = h_{lm}(t) * exp(+i * (m / 2) * phi_{22}(t)).
+
+This removes the rapid `m`-times orbital oscillation, stays strictly invariant under constant
+orbital phase shifts, and passes smoothly through zero in `(Re h^{co}, Im h^{co})`. Centred
+SVD bases are fitted to `Re` and `Im` separately, and all `(2,2)` and higher-mode basis
+coefficients are stacked into a **single** `RBFInterpolator` so every call evaluates all
+modes in one kernel evaluation (`1.7-2.0 ms` total for 4 modes on 2137 5-D waveforms).
+Polarizations follow `h_+ - i h_x = sum_{l,m>0} [_{-2}Y_{lm} h_{lm} + (-1)^l _{-2}Y_{l,-m} h_{lm}^*]`
+with Wigner-d functions matching `TEOBResumS` (`C/src/SpecialFuns.c`) to `< 1e-12`.
+
+## 7. LOO-guided adaptive enrichment (`eccsur.adaptive`)
+
+Because exact leave-one-out residuals `r_i` at every training node come from Rippa's formula
+(`Surrogate.loo_residuals`), `eccsur refine` targets new waveforms where the surrogate is
+weakest (primarily near `e_max` and extreme spins) without wasting model calls in smooth
+low-eccentricity regions:
+
+1. Draw a dense Sobol candidate pool in the surrogate's tuned feature space.
+2. Score each candidate by `r_hat(x)^beta * d(x)^(1 - beta)` (`beta = 0.5`), where `r_hat`
+   is the inverse-distance-weighted local LOO residual and `d` is the fill distance to
+   existing + already-selected points (updated sequentially for parallel batch diversity).
+3. In reference-time mode, map target `(q, chi1, chi2, e_ref)` back to generator starting
+   eccentricity `e0` via a smooth thin-plate-spline inverse fit on `(train.params, gen_params)`.
+4. After generating and relabelling the new batch, discard any node landing closer than
+   `min_sep = 0.025` to an existing node in unit features so the quintic RBF matrix stays
+   well-conditioned across BLAS implementations.
+
+On the 5-D 4-mode TEOBResumS-Dalí benchmark (`N ~ 2100`), two adaptive rounds cut worst-case
+mismatches by 2.3x–3.6x on `(2,2)` and 4-mode polarizations and 7.4x on `(2,1)` relative to
+uniform Sobol at equal budget.
+
+## 8. Residual eccentricity measurability & relative-binning PE (`eccsur.measurability`, `eccsur.likelihood`)
+
+- **Fixed-grid Fisher Information Matrix:** All derivatives `dh / dtheta` (including `d / dM_tot`)
+  are evaluated on one fixed physical time/frequency grid to avoid frequency-grid-shift
+  artefacts, with exact analytic derivatives for `(t_c, phi_ref, ln A)`. Eccentricity uses
+  Cartesian `(e_x, e_y) = (e cos l, e sin l)` coordinates, keeping the Fisher matrix smooth
+  and non-singular right down to the circular null limit `e = 0`.
+- **Detector PSDs:** Built-in broadband ASD tables sampled from public LVK/ET/CE curves
+  (`aLIGO Design`, `LIGO A+ / LIGO-India` LIGO-T1500293, `CE 40 km` LIGO-P1600143,
+  `ET-D` ET-0000A-18).
+- **Cutler–Vallisneri systematic bias:** Aligns `h(e_res)` to `h(0)` and projects the
+  residual onto the quasi-circular Fisher matrix to quantify circular-template spin bias
+  `Delta chi_eff(e_res)`.
+- **Relative binning & ensemble MCMC:** `RelativeBinningLikelihood` partitions the active
+  signal band into PN phase-tracking bins (`~70-100` bins), precomputes summary statistics
+  `(A0, A1, B0, B1, B2)` including the quadratic `B2` term, and evaluates trial waveforms
+  only at bin-edge frequencies via a compact sparse DFT matrix.
+
+## 9. Known limits and next steps
+
+- **Window length for 3G detectors:** The default `4000 M` window starts at `18.7 Hz` for
+  `60 Msun` and `9.4 Hz` for `120 Msun`. For low-mass binaries (`<= 45 Msun` in aLIGO) or
+  3G detectors (`CE`, `ET-D` down to `5 Hz`), earlier inspiral cycles are omitted, making the
+  quoted 3G `e_min` thresholds conservative upper bounds. Extending the window (`-10000 M`)
+  with eccentric-harmonic (`gwharmone`) or modulation-function (`gwNRHME`) compression is
+  the natural next step to lower SVD rank while lengthening duration.
+- **Model systematics vs NR:** The surrogate emulates `TEOBResumS-Dalí`; its eccentric
+  radiation reaction carries a Newtonian prefactor and can differ from NR at the `~1%` level
+  at high eccentricity. Systematics against NR catalogues (`SXS`/`RIT`) remain separate work.
+- **Precession:** Only aligned spins `(chi1, chi2)` are modelled so far.
