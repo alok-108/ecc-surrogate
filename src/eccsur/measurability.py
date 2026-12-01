@@ -33,7 +33,12 @@ from .surrogate import Surrogate
 
 
 def _tukey_taper(n: int, frac: float = 0.04) -> np.ndarray:
-    """Smooth cosine taper over the first and last ``frac/2`` of samples."""
+    """Symmetric cosine taper over the first and last ``frac/2`` of samples.
+
+    Kept for backward compatibility only. Do NOT use it on surrogate waveforms: the window
+    ends ~50 M after the peak, so a symmetric taper of a few per cent eats into the merger
+    (peak amplitude x0.68 for frac = 0.04 on a 4050 M window). Use :func:`analysis_window`.
+    """
     w = np.ones(n, dtype=float)
     m = max(2, int(round(0.5 * frac * n)))
     if 2 * m >= n:
@@ -42,6 +47,28 @@ def _tukey_taper(n: int, frac: float = 0.04) -> np.ndarray:
     ramp = 0.5 * (1.0 - np.cos(np.pi * k / m))
     w[:m] = ramp
     w[-m:] = ramp[::-1]
+    return w
+
+
+def analysis_window(n: int, dt_m: float, start_frac: float = 0.04, end_m: float = 10.0) -> np.ndarray:
+    """Asymmetric cosine window for surrogate waveforms that end shortly after merger.
+
+    - The start (abrupt beginning of the modelled inspiral) is tapered over the first
+      ``start_frac`` of the samples, to suppress spectral leakage.
+    - The end is tapered only over the last ``end_m`` (in units of M, with sample spacing
+      ``dt_m`` in M). On the default -4000 M to +50 M window that ramp covers +40 M to
+      +50 M, where the (2,2) ringdown is already below ~2% of its peak, so the merger and
+      early ringdown are untouched.
+    """
+    w = np.ones(n, dtype=float)
+    m_start = max(2, int(round(start_frac * n)))
+    m_end = max(2, int(round(end_m / dt_m)))
+    if m_start + m_end >= n:
+        return np.hanning(n)
+    k = np.arange(m_start, dtype=float)
+    w[:m_start] = 0.5 * (1.0 - np.cos(np.pi * k / m_start))
+    k = np.arange(m_end, dtype=float)
+    w[-m_end:] = (0.5 * (1.0 - np.cos(np.pi * k / m_end)))[::-1]
     return w
 
 
@@ -216,7 +243,8 @@ def _make_grid(sur: Surrogate, total_mass: float, dm_margin: float = 0.01):
     n_fft = _next_pow2(2 * n_samp)
     freqs = np.fft.rfftfreq(n_fft, dt_s)
     df = float(freqs[1] - freqs[0])
-    window = _tukey_taper(n_samp, frac=0.04)
+    # Physical grid at M_min: sample spacing dt_m * (M / M_min) in units of M_min.
+    window = analysis_window(n_samp, dt_m * total_mass / m_min, start_frac=0.04, end_m=10.0)
     return t_phys, window, n_fft, freqs, df
 
 

@@ -1,9 +1,15 @@
 """Drop-in Bilby time-domain and frequency-domain source-model adapters for ``eccsur``.
 
 Allows any :class:`~eccsur.surrogate.Surrogate` (2,2-only or multi-mode) to be plugged
-directly into ``bilby.gw.WaveformGenerator`` — including standard
-``GravitationalWaveTransient`` and ``RelativeBinningGravitationalWaveTransient`` — without
-requiring Bilby as a mandatory dependency of ``eccsur``.
+into ``bilby.gw.WaveformGenerator`` for ``GravitationalWaveTransient`` and
+``RelativeBinningGravitationalWaveTransient`` (the frequency-domain model handles the
+``fiducial`` / ``frequency_bin_edges`` protocol), without making Bilby a dependency of
+``eccsur``. Both are exercised against real Bilby in CI (``tests/test_bilby_plugin.py``).
+
+Conventions: the (2,2) peak is the coalescence time (t = 0 of the source model, shifted to
+``geocent_time`` by Bilby); the FD model is normalised like ``bilby.core.utils.nfft``.
+The waveform is windowed with :func:`eccsur.measurability.analysis_window` (start taper over
+the first 4% of the inspiral, 10 M end taper after the ringdown).
 
 Physical strain scaling
 -----------------------
@@ -35,7 +41,7 @@ import numpy as np
 from scipy.interpolate import CubicSpline
 
 from .generators import MTSUN_SI
-from .measurability import _tukey_taper
+from .measurability import analysis_window
 from .metrics import _next_pow2
 from .surrogate import Surrogate
 
@@ -82,6 +88,9 @@ def _bilby_to_surrogate_params(
         "ecc": float(eccentricity),
         "anomaly": float(mean_anomaly),
     }
+    for name, fixed_val in sur.space.fixed.items():
+        if name in full and abs(full[name] - float(fixed_val)) > 1e-9:
+            return None  # e.g. spins proposed for a non-spinning surrogate: outside its model
     free = {name: full[name] for name in sur.space.names if name in full}
     if len(free) != sur.space.dim:
         missing = [n for n in sur.space.names if n not in free]
@@ -90,6 +99,50 @@ def _bilby_to_surrogate_params(
     if not bool(sur.space.contains(X)[0]):
         return None
     return m_tot, free
+
+
+def _geometric_polarizations(sur: Surrogate, free: dict, theta_jn: float, phase: float, kwargs: dict):
+    wf = sur(**free)
+    mode_array = kwargs.get("mode_array")
+    if mode_array is not None:
+        from .modes import parse_modes, synthesize_polarizations
+
+        wanted = set(parse_modes(mode_array))
+        md = {lm: arr for lm, arr in wf.all_modes().items() if lm in wanted}
+        hp, hc = synthesize_polarizations(md, float(theta_jn), float(phase))
+    else:
+        hp, hc = wf.polarizations(float(theta_jn), float(phase))
+    w = analysis_window(len(wf.t), float(wf.t[1] - wf.t[0]),
+                        start_frac=float(kwargs.get("taper_fraction", 0.04)),
+                        end_m=float(kwargs.get("end_taper_m", 10.0)))
+    return wf.t, hp * w, hc * w
+
+
+def _cyclic_strain(sur: Surrogate, free: dict, m_tot: float, distance: float, theta_jn: float,
+                   phase: float, n: int, dt: float, kwargs: dict):
+    """Physical h+, hx on a cyclic buffer of ``n`` samples spaced ``dt`` s, peak at index 0.
+
+    Bilby's convention: a source model describes a signal whose coalescence is at t = 0 of a
+    periodic segment of length ``n * dt``; the detector projection then shifts it to
+    ``geocent_time``. Samples before the peak (t < 0) therefore sit at the end of the buffer.
+    """
+    t_m, hp_g, hc_g = _geometric_polarizations(sur, free, theta_jn, phase, kwargs)
+    scale = _STRAIN_PREFACTOR * m_tot / float(distance)
+    t_s = t_m * (m_tot * MTSUN_SI)
+    seg = n * dt
+    if t_s[-1] - t_s[0] >= seg:
+        raise ValueError(
+            f"the surrogate waveform spans {t_s[-1] - t_s[0]:.3f} s at M = {m_tot:.1f} Msun, longer "
+            f"than the {seg:.3f} s segment; increase `duration`"
+        )
+    tk = np.arange(n) * dt
+    t_eff = np.where(tk <= t_s[-1], tk, tk - seg)
+    inside = (t_eff >= t_s[0]) & (t_eff <= t_s[-1])
+    hp = np.zeros(n)
+    hc = np.zeros(n)
+    hp[inside] = scale * CubicSpline(t_s, hp_g)(t_eff[inside])
+    hc[inside] = scale * CubicSpline(t_s, hc_g)(t_eff[inside])
+    return hp, hc
 
 
 def eccsur_time_domain_source_model(
@@ -107,11 +160,13 @@ def eccsur_time_domain_source_model(
 ) -> dict[str, np.ndarray] | None:
     """Bilby-compatible time-domain source model returning ``{'plus': hp, 'cross': hc}``.
 
-    Pass ``surrogate=<Surrogate or path>`` via ``waveform_arguments`` in Bilby's
-    ``WaveformGenerator``. Optional kwargs:
-    - ``geocent_offset`` (float, s): time of the (2,2) peak relative to ``time_array`` (default 0.0).
-    - ``taper_fraction`` (float): cosine start/end taper fraction (default 0.02).
-    - ``mode_array``: optional subset of ``(l, m)`` modes to include in polarization synthesis.
+    The (2,2) peak is placed at the first sample of ``time_array`` and the inspiral is wrapped
+    to the end of the segment (cyclic convention). Bilby's FFT of this array is then identical
+    to :func:`eccsur_frequency_domain_source_model` on the same grid.
+
+    Pass ``surrogate=<Surrogate or path>`` via ``waveform_arguments``. Optional kwargs:
+    ``taper_fraction`` (start taper, fraction of the waveform, default 0.04), ``end_taper_m``
+    (end taper length in M, default 10) and ``mode_array``.
     """
     if "surrogate" not in kwargs:
         raise ValueError("pass surrogate=<Surrogate or path> in waveform_arguments")
@@ -120,35 +175,21 @@ def eccsur_time_domain_source_model(
     if converted is None or luminosity_distance <= 0.0:
         return None
     m_tot, free = converted
-
-    wf = sur(**free)
-    mode_array = kwargs.get("mode_array")
-    if mode_array is not None:
-        from .modes import parse_modes, synthesize_polarizations
-
-        wanted = set(parse_modes(mode_array))
-        md = {lm: arr for lm, arr in wf.all_modes().items() if lm in wanted}
-        hp_geom, hc_geom = synthesize_polarizations(md, float(theta_jn), float(phase))
-    else:
-        hp_geom, hc_geom = wf.polarizations(float(theta_jn), float(phase))
-
-    taper = float(kwargs.get("taper_fraction", 0.02))
-    if taper > 0.0:
-        w = _tukey_taper(len(wf.t), frac=taper)
-        hp_geom = hp_geom * w
-        hc_geom = hc_geom * w
-
-    scale = _STRAIN_PREFACTOR * m_tot / float(luminosity_distance)
-    t_s = wf.t * (m_tot * MTSUN_SI) + float(kwargs.get("geocent_offset", 0.0))
-    t_query = np.asarray(time_array, dtype=float)
-    inside = (t_query >= t_s[0]) & (t_query <= t_s[-1])
-
-    hp = np.zeros_like(t_query, dtype=float)
-    hc = np.zeros_like(t_query, dtype=float)
-    if np.any(inside):
-        hp[inside] = scale * CubicSpline(t_s, hp_geom)(t_query[inside])
-        hc[inside] = scale * CubicSpline(t_s, hc_geom)(t_query[inside])
+    t = np.asarray(time_array, dtype=float)
+    hp, hc = _cyclic_strain(sur, free, m_tot, luminosity_distance, theta_jn, phase,
+                            len(t), float(t[1] - t[0]), kwargs)
     return {"plus": hp, "cross": hc}
+
+
+def _uniform_rfft_grid(f: np.ndarray) -> tuple[int, float] | None:
+    """(n, dt) if ``f`` is exactly ``np.fft.rfftfreq(n, dt)`` for an even ``n``, else None."""
+    if len(f) < 3 or f[0] != 0.0:
+        return None
+    df = f[1] - f[0]
+    if df <= 0 or not np.allclose(np.diff(f), df, rtol=1e-9, atol=0.0):
+        return None
+    n = 2 * (len(f) - 1)
+    return n, 1.0 / (n * df)
 
 
 def eccsur_frequency_domain_source_model(
@@ -166,17 +207,15 @@ def eccsur_frequency_domain_source_model(
 ) -> dict[str, np.ndarray] | None:
     """Bilby-compatible frequency-domain source model returning ``{'plus': hp_f, 'cross': hc_f}``.
 
-    Evaluates the physical time-domain polarizations on the surrogate's native physical
-    grid (avoiding intermediate resampling), zero-pads and rFFTs with an exact time-origin
-    shift so coalescence sits at ``t = 0`` (standard Bilby FD epoch convention), and
-    interpolates smoothly onto ``frequency_array``.
+    On Bilby's standard grid (``rfftfreq`` of the segment) the polarisations are built on the
+    matching cyclic time buffer (peak at t = 0) and transformed with one FFT, normalised like
+    ``bilby.core.utils.nfft`` (rfft / sampling_frequency). Nothing is interpolated in frequency.
+    For any other frequency array (e.g. relative-binning bin edges) a finely zero-padded FFT is
+    interpolated onto the requested frequencies.
 
-    Optional kwargs (via Bilby ``waveform_arguments``):
-    - ``surrogate`` (required): :class:`Surrogate` instance or path to ``.npz``.
-    - ``minimum_frequency`` (float, Hz): zero spectrum below this frequency (default 20.0).
-    - ``maximum_frequency`` (float | None, Hz): zero spectrum above this frequency.
-    - ``taper_fraction`` (float): cosine taper fraction applied before FFT (default 0.04).
-    - ``mode_array``: optional subset of ``(l, m)`` modes.
+    Optional kwargs (via ``waveform_arguments``): ``surrogate`` (required), ``minimum_frequency``
+    and ``maximum_frequency`` (Hz; the spectrum is zeroed outside, default 20 Hz / none),
+    ``taper_fraction``, ``end_taper_m`` and ``mode_array``.
     """
     if "surrogate" not in kwargs:
         raise ValueError("pass surrogate=<Surrogate or path> in waveform_arguments")
@@ -185,53 +224,46 @@ def eccsur_frequency_domain_source_model(
     if converted is None or luminosity_distance <= 0.0:
         return None
     m_tot, free = converted
-
-    wf = sur(**free)
-    mode_array = kwargs.get("mode_array")
-    if mode_array is not None:
-        from .modes import parse_modes, synthesize_polarizations
-
-        wanted = set(parse_modes(mode_array))
-        md = {lm: arr for lm, arr in wf.all_modes().items() if lm in wanted}
-        hp_geom, hc_geom = synthesize_polarizations(md, float(theta_jn), float(phase))
-    else:
-        hp_geom, hc_geom = wf.polarizations(float(theta_jn), float(phase))
-
-    taper = float(kwargs.get("taper_fraction", 0.04))
-    w = _tukey_taper(len(wf.t), frac=taper) if taper > 0.0 else 1.0
-    scale = _STRAIN_PREFACTOR * m_tot / float(luminosity_distance)
-    hp_t = scale * hp_geom * w
-    hc_t = scale * hc_geom * w
-
-    dt_s = float(wf.t[1] - wf.t[0]) * (m_tot * MTSUN_SI)
-    t0_s = float(wf.t[0]) * (m_tot * MTSUN_SI)
-    n_fft = _next_pow2(4 * len(wf.t))
-    f_native = np.fft.rfftfreq(n_fft, dt_s)
-    # Shift phase by exp(-2pi i f t0_s) so t = 0 (merger peak) is the Fourier time origin.
-    shift = np.exp(-2j * np.pi * f_native * t0_s)
-    hp_native = np.fft.rfft(hp_t, n=n_fft) * dt_s * shift
-    hc_native = np.fft.rfft(hc_t, n=n_fft) * dt_s * shift
-
     f_q = np.asarray(frequency_array, dtype=float)
-    f_min = float(kwargs.get("minimum_frequency", 20.0))
-    f_max = kwargs.get("maximum_frequency")
-    band = (f_q >= max(f_min, f_native[0])) & (f_q <= f_native[-1])
-    if f_max is not None:
-        band &= f_q <= float(f_max)
+    # Relative binning (bilby.gw.likelihood.RelativeBinningGravitationalWaveTransient) sets
+    # fiducial = 1 for the full-grid fiducial waveform and fiducial = 0 to ask for the
+    # values at waveform_arguments["frequency_bin_edges"] only.
+    fiducial = kwargs.pop("fiducial", 1)
+    bin_edges = kwargs.get("frequency_bin_edges")
 
-    hp_out = np.zeros_like(f_q, dtype=np.complex128)
-    hc_out = np.zeros_like(f_q, dtype=np.complex128)
-    if np.any(band):
-        fq_b = f_q[band]
-        hp_out[band] = (
-            CubicSpline(f_native, hp_native.real)(fq_b)
-            + 1j * CubicSpline(f_native, hp_native.imag)(fq_b)
-        )
-        hc_out[band] = (
-            CubicSpline(f_native, hc_native.real)(fq_b)
-            + 1j * CubicSpline(f_native, hc_native.imag)(fq_b)
-        )
-    return {"plus": hp_out, "cross": hc_out}
+    grid = _uniform_rfft_grid(f_q)
+    if grid is not None:
+        n, dt = grid
+        hp, hc = _cyclic_strain(sur, free, m_tot, luminosity_distance, theta_jn, phase, n, dt, kwargs)
+        hp_f = np.fft.rfft(hp) * dt
+        hc_f = np.fft.rfft(hc) * dt
+    else:
+        # Arbitrary frequencies: FFT on a long, finely sampled buffer, then interpolate.
+        dt = float(sur.t[1] - sur.t[0]) * m_tot * MTSUN_SI
+        span = float(sur.t[-1] - sur.t[0]) * m_tot * MTSUN_SI
+        n = _next_pow2(int(16 * span / dt))
+        hp, hc = _cyclic_strain(sur, free, m_tot, luminosity_distance, theta_jn, phase, n, dt, kwargs)
+        f_native = np.fft.rfftfreq(n, dt)
+        hp_n, hc_n = np.fft.rfft(hp) * dt, np.fft.rfft(hc) * dt
+        inside = f_q <= f_native[-1]
+        hp_f = np.zeros_like(f_q, dtype=np.complex128)
+        hc_f = np.zeros_like(f_q, dtype=np.complex128)
+        for out, src in ((hp_f, hp_n), (hc_f, hc_n)):
+            out[inside] = (CubicSpline(f_native, src.real)(f_q[inside])
+                           + 1j * CubicSpline(f_native, src.imag)(f_q[inside]))
+
+    keep = f_q >= float(kwargs.get("minimum_frequency", 20.0))
+    if kwargs.get("maximum_frequency") is not None:
+        keep &= f_q <= float(kwargs["maximum_frequency"])
+    hp_f = np.where(keep, hp_f, 0.0)
+    hc_f = np.where(keep, hc_f, 0.0)
+    if bin_edges is not None and not fiducial:
+        idx = np.searchsorted(f_q, np.asarray(bin_edges, dtype=float))
+        idx = np.clip(idx, 0, len(f_q) - 1)
+        if not np.allclose(f_q[idx], bin_edges, rtol=0.0, atol=1e-9 * max(1.0, f_q[-1])):
+            raise ValueError("frequency_bin_edges must lie on the waveform generator's frequency grid")
+        return {"plus": hp_f[idx], "cross": hc_f[idx]}
+    return {"plus": hp_f, "cross": hc_f}
 
 
 def make_bilby_waveform_generator(

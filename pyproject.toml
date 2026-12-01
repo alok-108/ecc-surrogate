@@ -37,4 +37,4 @@ where = ["src"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-q"
-markers = ["teob: needs EOBRun_module built from a TEOBResumS Dali tag"]
+markers = ["teob: needs EOBRun_module built from a TEOBResumS Dali tag", "bilby: needs bilby (pip install bilby)"]
