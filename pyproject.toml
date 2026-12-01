@@ -24,7 +24,7 @@ dependencies = ["numpy>=1.24", "scipy>=1.10"]
 [project.optional-dependencies]
 plot = ["matplotlib>=3.7"]
 ml = ["torch>=2.1"]
-pe = ["bilby>=2.2"]
+pe = ["bilby[gw]>=2.2"]
 nr = ["sxs>=2024.0"]
 dev = ["pytest>=7.4", "matplotlib>=3.7"]
 
