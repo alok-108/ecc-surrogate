@@ -134,11 +134,16 @@ def test_bilby_time_and_frequency_domain_generators_agree(bilby_setup, sur):
 
 
 @pytest.mark.bilby
-def test_bilby_relative_binning_matches_the_full_likelihood(bilby_setup):
+def test_bilby_relative_binning_matches_the_full_likelihood(bilby_setup, sur):
     bilby, wfg, ifos, inj = bilby_setup
+    from eccsur.bilby_plugin import make_bilby_waveform_generator
+
     full = bilby.gw.likelihood.GravitationalWaveTransient(ifos, wfg)
+    # Relative binning rewrites its generator's waveform_arguments, so it needs its own.
+    wfg_rb = make_bilby_waveform_generator(sur, duration=DURATION, sampling_frequency=FS,
+                                           minimum_frequency=20.0)
     rb = bilby.gw.likelihood.RelativeBinningGravitationalWaveTransient(
-        ifos, wfg, fiducial_parameters=dict(inj), epsilon=0.025)
+        ifos, wfg_rb, fiducial_parameters=dict(inj), epsilon=0.025)
     for shift in (0.0, 0.004):
         p = {**inj, "eccentricity": inj["eccentricity"] + shift}
         full.parameters.update(p)
