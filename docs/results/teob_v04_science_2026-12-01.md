@@ -1,6 +1,7 @@
 # TEOBResumS-Dalí v0.4.0 science benchmark (2026-12-01)
 
-All numbers below were produced on GitHub Actions CI (run `46642570007`) against real
+Section 1 numbers were produced on GitHub Actions CI (run `46642570007`); sections 2–4 were
+regenerated in v1.0.1 (run `46696581237`, same models) against real
 **TEOBResumS-Dalí** compiled from tag `v1.1.2-Dali` (`benchmarks/run_v04_science.py`),
 over a 5-D aligned-spin box:
 
@@ -32,78 +33,96 @@ errors by ~2x), while leaving interior medians essentially unchanged:
 
 ## 2. Residual eccentricity measurability (Fisher matrix, SNR = 20)
 
+> **Corrected in v1.0.1.** Up to v1.0.0 the Fisher grid used a symmetric taper that also
+> covered the merger (peak amplitude x0.68). With the merger-preserving `analysis_window` the
+> numbers below were regenerated on CI (run `46696581237`); see `docs/METHOD.md` §8.
+
 Fiducial binary: `q = 2.0`, `chi1 = 0.2`, `chi2 = -0.1`, circular null limit `e_ref = 0`
-(non-singular Cartesian `(e_x, e_y)` Fisher block), evaluated across 4 detector PSDs
-(`aLIGO Design`, `LIGO A+ / LIGO-India`, `Cosmic Explorer 40 km`, `Einstein Telescope ET-D`).
-Uncertainties scale strictly as `1 / SNR` (e.g. divide by 2.5 for `SNR = 50`, or by 5 for `SNR = 100`).
+(non-singular Cartesian `(e_x, e_y)` Fisher block), single-detector face-on `(2,2)`,
+marginalised over `M_tot, q, chi1, chi2, t_c, phi_ref, ln A`. Each cell is
+`3 sigma_e` at `t_ref = -4000 M` / that value mapped to 20 Hz with Peters' `e ~ f^(-19/18)`.
+Uncertainties scale as `1 / SNR`. † = `3 sigma_e` exceeds the model's `e_max = 0.2`: the
+Fisher estimate is outside the modelled range and only says "not measurable below 0.2".
 
-> **Window caveat:** The surrogate window is `4000 M`, starting at `f_start = 18.7 Hz` for
-> `60 Msun` and `9.4 Hz` for `120 Msun`. For `M <= 45 Msun` in `aLIGO` (`f_low = 20 Hz`) and
-> for `CE` / `ET-D` (`f_low = 5 Hz`), part of the low-frequency inspiral lies before `t = -4000 M`,
-> so these `e_min` values are conservative upper bounds; longer inspiral windows would tighten
-> `CE` and `ET-D` thresholds further.
+> **Window caveat:** only the modelled `4000 M` window carries information (`f_start` in the
+> header). Where `f_start` is above the detector's `f_low` (small masses, and `CE` / `ET-D`
+> everywhere), inspiral below `f_start` is ignored and these `e_min` are conservative upper
+> bounds; see the `8000 M` study.
 
-| Detector | M = 60 Msun (`f_start = 18.7 Hz`): `e_min(3σ)` / `e_min(20 Hz)` | M = 80 Msun (`14.0 Hz`): `e_min(3σ)` / `e_min(20 Hz)` | M = 100 Msun (`11.2 Hz`): `e_min(3σ)` / `e_min(20 Hz)` | M = 120 Msun (`9.4 Hz`): `e_min(3σ)` / `e_min(20 Hz)` |
-|---|---|---|---|---|
-| aLIGO Design (`f_low = 20 Hz`) | 0.135 / 0.126 | 0.152 / 0.107 | 0.185 / 0.105 | 0.226 / 0.109 |
-| LIGO A+ / LIGO-India (`10 Hz`) | 0.110 / 0.103 | 0.118 / 0.082 | 0.129 / 0.071 | 0.141 / 0.065 |
-| Cosmic Explorer 40 km (`5 Hz`) | 0.113 / 0.106 | 0.108 / 0.075 | 0.105 / 0.058 | 0.104 / 0.048 |
-| Einstein Telescope ET-D (`5 Hz`) | 0.107 / 0.100 | 0.100 / 0.069 | 0.099 / 0.054 | 0.100 / 0.045 |
+| Detector | M = 35 Msun (`32.1 Hz`) | M = 45 Msun (`24.9 Hz`) | M = 60 Msun (`18.7 Hz`) | M = 80 Msun (`14.0 Hz`) | M = 100 Msun (`11.2 Hz`) | M = 120 Msun (`9.4 Hz`) |
+|---|---|---|---|---|---|---|
+| aLIGO Design (`f_low = 20 Hz`) | 0.108 / 0.172 | 0.117 / 0.146 | 0.142 / 0.133 | 0.184 / 0.130 | 0.245 / 0.144 † | 0.337 / 0.177 † |
+| LIGO A+ / LIGO-India (`10 Hz`) | 0.091 / 0.147 | 0.095 / 0.118 | 0.104 / 0.097 | 0.120 / 0.083 | 0.139 / 0.078 | 0.163 / 0.076 |
+| Cosmic Explorer 40 km (`5 Hz`) | 0.092 / 0.148 | 0.091 / 0.114 | 0.090 / 0.084 | 0.088 / 0.061 | 0.087 / 0.048 | 0.088 / 0.040 |
+| Einstein Telescope ET-D (`5 Hz`) | 0.089 / 0.144 | 0.095 / 0.119 | 0.100 / 0.093 | 0.095 / 0.066 | 0.096 / 0.053 | 0.098 / 0.044 |
 
-In `LIGO A+`, the eccentricity–spin correlation is `rho(e, chi_eff) = +0.71` at `60 Msun`
-(`+0.51` at `120 Msun`), explaining why marginalised Fisher `e_min(3σ)` (`0.110`) exceeds the
-unmarginalised Lindblom/Baird mismatch threshold (`0.074`) by ~50%.
+In `LIGO A+` the eccentricity–spin correlation is `rho(e, chi_eff) = +0.41` at
+`60 Msun` (`+0.14` at `120 Msun`). This is why the marginalised `3 sigma_e`
+(`0.104` at `t_ref`) is larger than the unmarginalised mismatch threshold
+`SNR sqrt(2 MM) = 3` (`0.074`).
 
-### Higher-mode degeneracy breaking (`q = 2.5, M = 80 Msun, SNR = 20, LIGO A+`)
+### Higher-mode degeneracy breaking (`q = 2.5, e_ref = 0.04, M = 80 Msun, SNR = 20, LIGO A+`)
 
 | Inclination `iota` | `sigma_e` (2,2) only | `sigma_e` 4 modes | `sigma(chi_eff)` (2,2) only | `sigma(chi_eff)` 4 modes |
 |---:|---:|---:|---:|---:|
-| 0° (face-on) | 0.0314 | 0.0314 (1.00x) | 0.208 | 0.208 (1.00x) |
-| 30° | 0.0314 | 0.0306 (1.03x) | 0.208 | 0.077 (2.70x) |
-| 60° | 0.0314 | 0.0300 (1.05x) | 0.208 | 0.064 (3.23x) |
-| 85° (edge-on) | 0.0314 | 0.0296 (1.06x) | 0.208 | 0.060 (3.45x) |
+| 0° | 0.0343 | 0.0343 (1.00x) | 0.140 | 0.140 (1.00x) |
+| 30° | 0.0343 | 0.0341 (1.00x) | 0.140 | 0.050 (2.81x) |
+| 60° | 0.0343 | 0.0334 (1.03x) | 0.140 | 0.044 (3.19x) |
+| 85° | 0.0343 | 0.0329 (1.04x) | 0.140 | 0.042 (3.33x) |
 
-Adding `(2,1), (3,3), (4,4)` cuts `sigma(chi_eff)` by up to **3.45x** and tightens `sigma_e`
-by **6.2%** at fixed SNR = 20 by breaking the `(q, chi_eff, e)` degeneracy.
+Adding `(2,1), (3,3), (4,4)` cuts `sigma(chi_eff)` by up to **3.33x** for edge-on
+binaries and tightens `sigma_e` by 4.3%: the higher modes mostly break the
+mass-ratio/spin degeneracy, and help eccentricity only indirectly.
 
 ## 3. Cutler–Vallisneri circular-template spin bias (`M = 60 Msun, q = 2.0, LIGO A+`)
 
-Fitting an eccentric TEOBResumS-Dalí signal with a quasi-circular template biases recovered
-effective spin **negatively** (shorter eccentric inspiral mimics negative aligned spin):
+Linear (first-order) estimate of the bias from fitting an eccentric signal with quasi-circular
+templates. `sigma_stat(chi_eff) = 0.139` at SNR = 20:
 
 | Injected `e_ref` | Mismatch vs circular | Systematic `Delta chi_eff` | `|Delta chi_eff| / sigma_stat` (SNR = 20) | `|Delta chi_eff| / sigma_stat` (SNR = 50) | Relative `Delta M_c / M_c` |
 |---:|---:|---:|---:|---:|---:|
-| 0.005 | 6.3e-5 | -0.029 | 0.12 σ | 0.30 σ | -2.0e-3 |
-| 0.010 | 2.5e-4 | -0.057 | 0.24 σ | 0.61 σ | -3.9e-3 |
-| 0.020 | 9.9e-4 | -0.114 | 0.48 σ | **1.21 σ** | -7.4e-3 |
-| 0.030 | 2.2e-3 | -0.171 | 0.73 σ | **1.81 σ** | -1.1e-2 |
-| 0.050 | 6.3e-3 | -0.282 | **1.20 σ** | **2.99 σ** | -1.6e-2 |
-| 0.080 | 1.8e-2 | -0.425 | **1.80 σ** | **4.49 σ** | -2.2e-2 |
+| 0.005 | 5.1e-05 | -0.009 | 0.06 σ | 0.16 σ | -9.0e-04 |
+| 0.010 | 2.0e-04 | -0.017 | 0.12 σ | 0.31 σ | -1.7e-03 |
+| 0.020 | 8.0e-04 | -0.034 | 0.24 σ | 0.61 σ | -3.1e-03 |
+| 0.030 | 1.8e-03 | -0.050 | 0.36 σ | 0.90 σ | -4.1e-03 |
+| 0.050 | 5.1e-03 | -0.081 | 0.58 σ | **1.46 σ** | -5.5e-03 |
+| 0.080 | 1.4e-02 | -0.124 | 0.89 σ | **2.22 σ** | -5.9e-03 |
+| 0.120 | 4.0e-02 | -0.172 | **1.23 σ** | **3.09 σ** | -8.1e-03 |
+| 0.160 | 9.7e-02 | -0.249 | **1.79 σ** | **4.47 σ** | -2.8e-02 |
 
-Even at `e_ref ~ 0.017` (`SNR = 50`) or `e_ref ~ 0.042` (`SNR = 20`), circular-template
-recovery biases `chi_eff` beyond `1 sigma` statistical uncertainty — **before** eccentricity
-crosses the `3 sigma` detection threshold (`e_min ~ 0.11` at SNR = 20).
+The bias is negative: a shorter eccentric inspiral mimics negative aligned spin. It reaches
+`1 sigma` at `e_ref ~ 0.093` for SNR = 20 and at `e_ref ~ 0.034` for SNR = 50 (aLIGO:
+`0.148` / `0.067`).
+- For comparison, the eccentricity itself is `3 sigma` measurable from `e_ref ~ 0.104`
+  (SNR = 20) and `~ 0.041` (SNR = 50) at the same reference time.
+- So at SNR = 50 a `1 sigma` spin bias appears slightly before eccentricity is detectable;
+  at SNR = 20 the two arrive together.
+- At the crossings the eccentric/circular mismatch is `2e-02` (SNR 20) and `2e-03`
+  (SNR 50). That is the edge of validity of a linear estimate, so treat these as indicative
+  until full PE confirms them.
 
 ![Measurability and spin bias summary](../figures/teob_v04_measurability.png)
 
 ## 4. Zero-inverse-crime relative-binning Bayesian injection-recovery
 
 Data generated directly by **TEOBResumS-Dalí (`EOBRun_module`)** (not the surrogate) at
-`M_tot = 60 Msun`, `SNR = 25` in `LIGO A+`; recovered using the 5-D surrogate inside
-`RelativeBinningLikelihood` (`77` bins; `|logL_RB - logL_exact| = 0.24` out of `308.4` = `0.08%`)
-with affine-invariant ensemble MCMC (`24` walkers, `260` steps, `90` burn-in, **`16.9 s`** wall time,
-acceptance `0.45`):
+`M_tot = 60 Msun`, `SNR = 25` in `LIGO A+`. The 6 intrinsic parameters are recovered with the
+5-D surrogate inside `RelativeBinningLikelihood` (`77` bins;
+`|logL_RB - logL_exact| = 0.22` out of `309.3`), using affine-invariant
+ensemble MCMC (`21.7 s` wall time, acceptance
+`0.44`). Extrinsic parameters are held at their true values.
 
 | Parameter | True TEOBResumS-Dalí | Posterior median ± 1σ (5%–95%) | Fisher 1σ |
 |---|---:|---|---:|
-| `e_ref` | **0.0603** | **0.0588 ± 0.0264** (`[0.020, 0.108]`) | 0.0317 |
-| `M_tot` [Msun] | **60.00** | **60.26 ± 0.86** (`[58.87, 61.64]`) | 1.27 |
-| `q` | **1.852** | **1.860 ± 0.100** (`[1.70, 2.03]`) | 0.172 |
-| `chi_eff` | **-0.336** | **-0.312 ± 0.045** (`[-0.391, -0.250]`) | 0.073 |
+| `e_ref` | **0.0603** | **0.0654 ± 0.0280** (`[0.0208, 0.1109]`) | 0.0306 |
+| `M_tot` [Msun] | **60.00** | **59.79 ± 0.66** (`[58.66, 60.88]`) | 1.16 |
+| `q` | **1.852** | **1.837 ± 0.083** (`[1.702, 1.969]`) | 0.164 |
+| `chi_eff` | **-0.336** | **-0.340 ± 0.037** (`[-0.397, -0.280]`) | 0.056 |
 
-Null quasi-circular injection directly from TEOBResumS-Dalí (`e_true = 0.0`, `M = 60`, `q = 2.0`,
-`chi_eff = +0.100`, `SNR = 25`): recovered `e_x = -0.003 ± 0.027`, `e_y = -0.003 ± 0.028`
-(centered on zero), `e_ref` 95% upper limit `0.070`, `chi_eff = +0.102 ± 0.042`.
+Null quasi-circular injection directly from TEOBResumS-Dalí (`e_true = 0`, `M = 60`, `q = 2.0`,
+`chi_eff = +0.100`, `SNR = 25`): recovered `e_x = -0.006 ± 0.029`,
+`e_y = -0.003 ± 0.029` (consistent with zero), `e_ref` 95% upper limit
+`0.075`, `chi_eff = +0.095 ± 0.035`.
 
 ![Relative-binning Bayesian PE recovery](../figures/teob_v04_pe_recovery.png)
 

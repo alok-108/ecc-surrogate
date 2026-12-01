@@ -1,5 +1,48 @@
 # Changelog
 
+## 1.0.1 (2026-12-01): correctness release
+
+**Fix: the analysis window suppressed the merger.**
+- `_make_grid`, used by the Fisher matrix, the Cutler–Vallisneri bias and the
+  relative-binning PE, applied a symmetric 4% Tukey taper. On the -4000 M to +50 M window its
+  end ramp spans the last ~80 M, so the (2,2) peak was multiplied by 0.68 and the ringdown by
+  < 0.5.
+- The new `analysis_window` tapers the first 4% of the inspiral and only the last 10 M.
+- All affected results were regenerated on CI (runs `46696581237`, `46696592278`). The models
+  are unchanged: accuracy, adaptive, SXS and neural numbers reproduce bit-for-bit.
+
+Corrected numbers:
+- Circular-template `chi_eff` bias (linear CV, A+, 60 Msun): `-0.282 -> -0.081` at
+  `e = 0.05`. The 1-sigma crossing moved from `e ~ 0.042 / 0.017` to `~0.093 / 0.034`
+  (SNR 20 / 50), close to the 3-sigma eccentricity threshold, not well before it. This is a
+  linear estimate at the edge of its validity and is labelled as such.
+- `sigma(chi_eff)` at the fiducial point roughly halves, because the merger now contributes.
+  `e_min(20 Hz)` changes by -20% to +60%. For aLIGO at >= 100 Msun, `3 sigma_e` now
+  exceeds the model's `e_max` and is flagged (`FisherResult.e_min_within_model`).
+- 8000 M vs 4000 M: the gain is 1.2x–1.4x in CE / ET-D and small or none in aLIGO (was
+  1.35x–2.41x everywhere). The best is ET-D at 160 Msun: `e_min(20 Hz) = 0.022`.
+- Higher modes: `sigma(chi_eff)` improves 3.3x (was 3.45x) and `sigma_e` 4% (was 6%).
+- PE demo: `e_ref = 0.065 ± 0.028` (truth 0.060), `chi_eff = -0.339 ± 0.037`.
+
+**Fix: the Bilby plugin now follows Bilby's conventions and is tested against real Bilby.**
+- Same taper bug.
+- TD model wraps the inspiral cyclically instead of dropping it.
+- FD model is the exact FFT on Bilby's grid, with no interpolation in frequency.
+- Implements the relative-binning `fiducial` / `frequency_bin_edges` protocol, which v1.0.0
+  claimed but did not implement.
+- Rejects spins for non-spinning models.
+- New `tests/test_bilby_plugin.py` and a `bilby` CI job: zero-noise H1/L1 injection,
+  `log L_ratio = SNR^2/2` at the truth, TD = FD to 1e-10, relative binning = full likelihood to
+  0.1. The `pe` extra is now `bilby[gw]`.
+
+**Docs.**
+- `METHOD.md` §8 states the measurability conventions: what `e_min` means, the Rayleigh
+  factor, the window limitation, and the validity of the linear bias estimate. It also records
+  that the PSD tables were checked against Bilby's curves.
+- The SXS section now says TEOB's initial data are fitted to NR.
+- README, results tables, figures and the interactive report were regenerated from the new
+  JSON, and the report shows "> e_max" outside the model.
+
 ## 1.0.0 (2026-12-01)
 
 - **DEIM/EIM empirical time nodes (`EmpiricalInterpolant` in `eccsur.reduced_basis`,

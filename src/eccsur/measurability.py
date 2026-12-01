@@ -196,6 +196,9 @@ class FisherResult:
     e_min_3sigma_10hz: float | None
     modes: tuple[tuple[int, int], ...]
     inclination: float | None
+    # False when 3 sigma_e exceeds the surrogate's e_max: the Fisher estimate then lies outside
+    # the modelled range and only says "not measurable below e_max at this mass/SNR".
+    e_min_within_model: bool = True
 
     def to_dict(self) -> dict:
         return {
@@ -216,6 +219,7 @@ class FisherResult:
             "e_min_3sigma_10hz": None if self.e_min_3sigma_10hz is None else float(self.e_min_3sigma_10hz),
             "modes": [[int(l), int(m)] for l, m in self.modes],
             "inclination": None if self.inclination is None else float(self.inclination),
+            "e_min_within_model": bool(self.e_min_within_model),
         }
 
 
@@ -510,6 +514,8 @@ def fisher_analysis(
         e_min_3sigma_10hz=e_min_10,
         modes=active_modes,
         inclination=inclination,
+        e_min_within_model=bool(np.isfinite(e_min_3) and "ecc" in sur.space.bounds
+                                and e_min_3 <= sur.space.bounds["ecc"][1]),
     )
 
 

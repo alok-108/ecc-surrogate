@@ -203,13 +203,40 @@ uniform Sobol at equal budget.
   are evaluated on one fixed physical time/frequency grid to avoid frequency-grid-shift
   artefacts, with exact analytic derivatives for `(t_c, phi_ref, ln A)`. Eccentricity uses
   Cartesian `(e_x, e_y) = (e cos l, e sin l)` coordinates, keeping the Fisher matrix smooth
-  and non-singular right down to the circular null limit `e = 0`.
-- **Detector PSDs:** Built-in broadband ASD tables sampled from public LVK/ET/CE curves
-  (`aLIGO Design`, `LIGO A+ / LIGO-India` LIGO-T1500293, `CE 40 km` LIGO-P1600143,
-  `ET-D` ET-0000A-18).
-- **Cutler–Vallisneri systematic bias:** Aligns `h(e_res)` to `h(0)` and projects the
-  residual onto the quasi-circular Fisher matrix to quantify circular-template spin bias
-  `Delta chi_eff(e_res)`.
+  and non-singular right down to the circular null limit `e = 0`. Parameters marginalised:
+  `M_tot, q, chi1, chi2` (where free), `e_x, e_y, t_c, phi_ref, ln A`. The signal is a single
+  detector's `h_+` (face-on `(2,2)` unless an inclination is given), rescaled to the stated SNR.
+- **Analysis window (fixed in v1.0.1):** the surrogate window ends 50 M after the peak, so the
+  taper must not touch the merger. `analysis_window` tapers the first 4% of the inspiral (to
+  suppress leakage from the abrupt start) and only the last 10 M (where the ringdown is below
+  ~2% of the peak). Up to v1.0.0 a symmetric 4% Tukey taper was used; it multiplied the peak by
+  0.68 and the early ringdown by < 0.5. That removed most of the merger's information, which
+  made `sigma(chi_eff)` about twice too large and the circular-template spin bias about three
+  times too large. All measurability, bias and PE numbers were regenerated with the fix.
+- **What `e_min` means:** `sigma_e` is the marginalised radial uncertainty. At `e = 0` it is
+  `sqrt(tr C_ee / 2)` over the `(e_x, e_y)` block, otherwise the projection on the radial
+  direction. `e_min(3 sigma) = 3 sigma_e` at the window start, mapped to 10 / 20 Hz with the
+  leading-order Peters relation `e ~ f^(-19/18)`. Two caveats:
+  - 3 sigma_e is a convention. For a 2-D Gaussian null in `(e_x, e_y)`, a 99.7% detection
+    threshold on `e` is `3.44 sigma_e` (Rayleigh).
+  - Only the modelled window carries information: inspiral before `t_ref` (below `f_start`)
+    is not used. For masses where `f_start` is well above the detector's `f_low`, `e_min` is
+    therefore a conservative upper bound. This is why the 8000 M model lowers it.
+- **Detector PSDs:** Built-in ASD tables (48 log-spaced points, log-log interpolated) taken
+  from the curves shipped with Bilby: `aLIGO` zero-detuned high-power analytic fit,
+  `LIGO A+ / LIGO-India` (LIGO-T1500293), `CE 40 km` (LIGO-P1600143), `ET-D`. Checked against
+  Bilby's `Aplus_asd.txt`, `CE_asd.txt` and `ET_D_asd.txt`: identical at the table nodes, and
+  the inspiral-weighted noise integral agrees to 0.5%.
+- **Cutler–Vallisneri systematic bias:** time-aligns `h(e_res)` to `h(0)` and projects the
+  residual onto the quasi-circular Fisher matrix,
+  `Delta theta = Gamma_circ^-1 <d h_circ | h(e_res) - h(0)>`; phase and amplitude offsets are
+  absorbed by `phi_ref` and `ln A`. This is a first-order (linear) estimate. It is reliable
+  only while the bias stays within a few statistical sigma and the eccentric/circular
+  mismatch is small, and it should be confirmed with full PE before it is quoted as a
+  result.
+- **PE demo:** 6 intrinsic parameters `(M_tot, q, chi1, chi2, e_x, e_y)` are sampled; the
+  extrinsic parameters are fixed at their true values (the Fisher comparison likewise excludes
+  them). It is a recovery test of the pipeline, not a full astrophysical PE.
 - **Relative binning & ensemble MCMC:** `RelativeBinningLikelihood` partitions the active
   signal band into PN phase-tracking bins (`~70-100` bins), precomputes summary statistics
   `(A0, A1, B0, B1, B2)` including the quadratic `B2` term, and evaluates trial waveforms
@@ -224,13 +251,27 @@ uniform Sobol at equal budget.
   at the high-eccentricity window start (`-8000 M`) and merger (`0 M`).
 - **Bilby adapter (`eccsur.bilby_plugin`):** Converts Bilby component masses/spins
   `(mass_1, mass_2, a_1, a_2, eccentricity, mean_anomaly, luminosity_distance, theta_jn, phase)`
-  into physical SI strain `(G M / c^2 D_L) h_geom(t / M)`, applies exact Fourier time-origin
-  alignment (`t = 0` at merger peak), and returns `None` cleanly for out-of-box proposals.
-- **Public SXS Numerical Relativity systematics (`benchmarks/compare_sxs_nr.py`):** Across 6
-  public eccentric SXS NR simulations (`SXS:BBH:1355, 1356, 1364, 1365, 1371`, and aligned-spin
-  `SXS:BBH:0089`), blind surrogate evaluation gives median white mismatch `3.0e-5` against
-  `TEOBResumS-Dalí` compared with `5.7e-4` between `TEOBResumS-Dalí` and SXS NR (surrogate
-  emulation error is 20x–375x smaller than EOB-vs-NR systematics).
+  into physical strain `(G M / c^2 D_L) h_geom(t / M)` and follows Bilby's conventions:
+  - Coalescence (the `(2,2)` peak) is at t = 0 of a cyclic segment, with the inspiral wrapped
+    to the end.
+  - The FD model is the exact FFT of that buffer on Bilby's grid, normalised like
+    `bilby.core.utils.nfft`.
+  - The relative-binning `fiducial` / `frequency_bin_edges` protocol is supported.
+  - Points outside the surrogate's model (out of the box, or spins for a non-spinning model)
+    return `None`.
+
+  It is tested against real Bilby in CI (`tests/test_bilby_plugin.py`): zero-noise H1/L1
+  injection, `log L_ratio = SNR^2 / 2` at the truth with the peak at the true `geocent_time`,
+  TD and FD generators agreeing to 1e-10, and relative binning matching the full likelihood
+  to 0.1.
+- **Public SXS Numerical Relativity systematics (`benchmarks/compare_sxs_nr.py`):** six public
+  eccentric SXS runs (`SXS:BBH:1355, 1356, 1364, 1365, 1371`, aligned-spin `0089`). For each,
+  TEOBResumS-Dalí's starting `(e0, anomaly)` is *fitted* to the NR waveform (Nelder-Mead on
+  the mismatch). That gives the EOB-vs-NR mismatch at the best-fit eccentric initial data.
+  TEOB's `(e_ref, l_ref)` is then measured at `t_ref` and the surrogate is evaluated there
+  without further tuning, which gives the surrogate-vs-TEOB emulation error. Because TEOB was
+  fitted to NR, agreement of `e_gw` between NR and TEOB is expected, not an independent
+  check. Median white mismatch: `3.0e-5` surrogate vs TEOB, against `5.7e-4` TEOB vs NR.
 - **Neural & Fourier Neural Operator comparison (`eccsur.neural`, `benchmarks/compare_neural_vs_rbf.py`):**
   On identical 5-D aligned-spin `TEOBResumS-Dalí` sets (`N = 1382`), exact meshfree quintic
   RBF (`7.8e-5` white median, `22.9 s` fit, `0.29 ms` call) outperforms `Direct FNO-1D`

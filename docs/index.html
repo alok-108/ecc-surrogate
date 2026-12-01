@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ecc-surrogate v1.0.0 — TEOBResumS-Dalí Surrogate &amp; Residual Eccentricity Report</title>
+<title>ecc-surrogate v1.0.1 — TEOBResumS-Dalí Surrogate &amp; Residual Eccentricity Report</title>
 <style>
   :root {
     --bg: #0b1020; --panel: #131b31; --panel2: #192340; --border: #263459;
@@ -81,7 +81,7 @@
 <body>
 <header>
   <div class="wrap">
-    <span class="badge">v1.0.0 · VERIFIED ON REAL TEOBResumS-Dalí v1.1.2-Dali &amp; PUBLIC SXS NR</span>
+    <span class="badge">v1.0.1 · VERIFIED ON REAL TEOBResumS-Dalí v1.1.2-Dali &amp; PUBLIC SXS NR</span>
     <h1>ecc-surrogate</h1>
     <p class="subtitle">
       Sub-millisecond multi-mode, aligned-spin gravitational-wave surrogates for <strong>TEOBResumS-Dalí</strong>,
@@ -92,7 +92,7 @@
       <div class="kpi"><div class="val">4,426×</div><div class="lbl">Single-call speedup (8000 M: 0.19 ms vs 848 ms TEOB)</div></div>
       <div class="kpi"><div class="val">6.6×10⁻⁷</div><div class="lbl">Median white mismatch (8000 M, 3-D, N=542)</div></div>
       <div class="kpi"><div class="val">20–375×</div><div class="lbl">Surrogate error below TEOB-vs-SXS NR systematics</div></div>
-      <div class="kpi"><div class="val">0.0588 ± 0.026</div><div class="lbl">Zero-inverse-crime PE recovery (truth 0.0603, 16.9 s)</div></div>
+      <div class="kpi"><div class="val">0.065 ± 0.028</div><div class="lbl">Zero-inverse-crime PE recovery of e_ref (truth 0.060, 22 s)</div></div>
     </div>
   </div>
 </header>
@@ -111,11 +111,19 @@
 </nav>
 
 <main class="wrap">
+  <div class="card" style="border-color: var(--amber); margin-top: 18px;">
+    <strong class="warn">Correction (v1.0.1).</strong> v1.0.0 computed the Fisher, spin-bias and PE numbers with an
+    analysis window whose end taper covered the merger (peak amplitude ×0.68). All of them were regenerated on CI with a
+    merger-preserving window. The main changes: the circular-template spin bias is about 3× smaller (the 1σ crossing
+    moved from e ≈ 0.042 to ≈ 0.09 at SNR 20), and the 8000 M gain in aLIGO largely disappears. Surrogate accuracy, SXS
+    and neural results were unaffected (reproduced exactly).
+  </div>
   <section id="calculator">
     <h2>Interactive Residual Eccentricity Calculator (Real TEOBResumS-Dalí Fisher Data)</h2>
     <p>
-      Uses the exact CI-verified Fisher Information Matrix and Cutler–Vallisneri spin-bias curves
-      computed on our real TEOBResumS-Dalí surrogates (exact <code>1/SNR</code> scaling).
+      Single-detector Fisher estimates (marginalised over masses, spins, t_c, phase, amplitude) and the linear
+      Cutler–Vallisneri spin-bias curve, computed with the real TEOBResumS-Dalí surrogates and scaled as <code>1/SNR</code>.
+      “&gt; e_max” means 3σ_e exceeds the modelled range.
     </p>
     <div class="card">
       <div class="calc-grid">
@@ -140,7 +148,7 @@
           <input type="range" id="mass" min="0" max="5" step="1" value="4">
         </div>
         <div>
-          <label for="snr">Network Optimal SNR: <strong id="snrVal">25</strong></label>
+          <label for="snr">Optimal SNR: <strong id="snrVal">25</strong></label>
           <input type="range" id="snr" min="10" max="150" step="5" value="25">
         </div>
       </div>
@@ -170,9 +178,10 @@
     <h2>2. Residual Eccentricity Measurability &amp; Cutler–Vallisneri Spin Bias</h2>
     <p>
       Fixed-grid Fisher analysis in non-singular Cartesian <code>(e_x, e_y)</code> coordinates quantifies
-      detector thresholds, higher-mode degeneracy breaking (<strong>3.45× tighter σ(χ_eff)</strong> at 85°),
-      and negative effective-spin bias when fitting eccentric binaries with circular templates
-      (<code>|Δχ_eff| &gt; 1σ</code> already at <code>e_ref ≈ 0.017</code> for SNR=50 in LIGO A+).
+      detector thresholds, higher-mode degeneracy breaking (<strong>3.3× tighter σ(χ_eff)</strong> at 85°),
+      and the linear estimate of the negative effective-spin bias from circular templates
+      (<code>|Δχ_eff| = 1σ</code> at <code>e_ref ≈ 0.09</code> for SNR=20 and <code>≈ 0.034</code> for SNR=50 in LIGO A+, close to
+      where eccentricity becomes 3σ measurable; confirm with full PE).
     </p>
     <figure class="fig">
       <img src="figures/teob_v04_measurability.png" alt="Measurability and Spin Bias Summary">
@@ -185,8 +194,8 @@
     <p>
       Doubling the modelled inspiral from <code>4000 M</code> to <code>8000 M</code> reaches <code>f_start = 5.4 Hz</code>
       at 160 M☉, achieves <strong>6.6×10⁻⁷</strong> median white mismatch in <strong>0.19 ms</strong> (4,426× speedup),
-      and tightens <code>e_min(20 Hz)</code> by <strong>1.35×–2.41×</strong> across all detectors
-      (down to <strong>0.019</strong> at SNR=20 and <strong>~0.0037</strong> at SNR=100 in ET-D).
+      and tightens <code>e_min(20 Hz)</code> by <strong>1.2×–1.4×</strong> in CE and ET-D (little in aLIGO, whose band
+      starts above the added cycles), down to <strong>0.022</strong> at SNR=20 and <strong>~0.004</strong> at SNR=100 in ET-D.
     </p>
     <figure class="fig">
       <img src="figures/teob_v10_long_window_3g.png" alt="Long-Window 8000 M 3G Measurability and DEIM Nodes">
@@ -198,8 +207,9 @@
     <h2>4. Zero-Inverse-Crime Relative-Binning Bayesian PE Recovery</h2>
     <p>
       A genuine held-out <strong>TEOBResumS-Dalí</strong> waveform (<code>M = 60 M☉, q = 1.852, χ_eff = -0.336, e_ref = 0.0603</code>,
-      LIGO A+, SNR=25) recovered in <strong>16.9 s</strong> on CPU using 77 sparse-DFT relative-binning frequency bins
-      (<code>|Δ log L| = 0.24 / 308.4 = 0.08%</code>).
+      LIGO A+, SNR=25): e_ref = <strong>0.065 ± 0.028</strong>, χ_eff = -0.340 ± 0.037,
+      recovered in <strong>22 s</strong> on CPU using 77 relative-binning bins
+      (<code>|Δ log L| = 0.22 / 309.3</code>; extrinsic parameters fixed).
     </p>
     <figure class="fig">
       <img src="figures/teob_v04_pe_recovery.png" alt="Relative-Binning Bayesian PE Recovery">
@@ -243,38 +253,33 @@
 
   <section id="bilby">
     <h2>7. Drop-In Bilby Parameter-Estimation Adapter</h2>
-    <pre><code>from eccsur import Surrogate, make_bilby_waveform_generator
+    <pre><code>from eccsur import Surrogate, make_bilby_waveform_generator   # pip install "ecc-surrogate[pe]"
 
-sur = Surrogate.load("surrogate_v1_teob_dali_5d_4mode.npz")   # runs on any OS, zero GSL/TEOB needed
+sur = Surrogate.load("surrogate_v1_teob_dali_5d_4mode.npz")   # runs on any OS, no GSL/TEOB needed
 wfg = make_bilby_waveform_generator(sur, duration=4.0, sampling_frequency=2048.0, minimum_frequency=20.0)
-# Plug `wfg` directly into bilby.gw.GravitationalWaveTransient or RelativeBinningGravitationalWaveTransient!</code></pre>
+# bilby.gw.likelihood.GravitationalWaveTransient(ifos, wfg), or
+# RelativeBinningGravitationalWaveTransient(ifos, wfg_rb, fiducial_parameters=...) with its own generator.
+# Tested in CI against real Bilby: injection, logL peak, TD/FD agreement, relative binning.</code></pre>
   </section>
 </main>
 
 <footer>
-  ecc-surrogate v1.0.0 · MIT License · All physics results verified on real TEOBResumS-Dalí v1.1.2-Dali &amp; public SXS NR
+  ecc-surrogate v1.0.1 · MIT License · All physics results verified on real TEOBResumS-Dalí v1.1.2-Dali &amp; public SXS NR
 </footer>
 
 <script>
-// Exact SNR=20 Fisher tables from CI runs 46642570007 (spin4k) & 46652150588 (lw8k).
-const DATA = {
-  spin4k: {
-    masses: [35, 45, 60, 80, 100, 120],
-    fstart: [32.1, 24.9, 18.7, 14.0, 11.2, 9.4],
-    aligo: { e20: [0.2105, 0.1635, 0.1261, 0.1066, 0.1049, 0.1092], sig: [0.0448, 0.0439, 0.0449, 0.0505, 0.0616, 0.0754] },
-    aplus: { e20: [0.1711, 0.1329, 0.1025, 0.0821, 0.0713, 0.0652], sig: [0.0358, 0.0355, 0.0365, 0.0393, 0.0428, 0.0471] },
-    ce:    { e20: [0.1901, 0.1450, 0.1055, 0.0754, 0.0577, 0.0476], sig: [0.0401, 0.0388, 0.0376, 0.0361, 0.0349, 0.0348] },
-    et_d:  { e20: [0.1684, 0.1335, 0.0997, 0.0691, 0.0542, 0.0454], sig: [0.0352, 0.0357, 0.0356, 0.0332, 0.0329, 0.0332] },
-  },
-  lw8k: {
-    masses: [40, 60, 80, 100, 120, 160],
-    fstart: [21.7, 14.5, 10.9, 8.7, 7.2, 5.4],
-    aligo: { e20: [0.0901, 0.0663, 0.0554, 0.0489, 0.0453, 0.0456], sig: [0.0276, 0.0308, 0.0347, 0.0385, 0.0429, 0.0571] },
-    aplus: { e20: [0.0817, 0.0574, 0.0456, 0.0388, 0.0344, 0.0289], sig: [0.0250, 0.0267, 0.0286, 0.0307, 0.0329, 0.0373] },
-    ce:    { e20: [0.0813, 0.0524, 0.0374, 0.0297, 0.0257, 0.0213], sig: [0.0249, 0.0244, 0.0235, 0.0237, 0.0248, 0.0278] },
-    et_d:  { e20: [0.0855, 0.0535, 0.0395, 0.0324, 0.0273, 0.0186], sig: [0.0261, 0.0249, 0.0248, 0.0258, 0.0263, 0.0243] },
+// Fisher tables (SNR = 20) regenerated in v1.0.1 with the merger-preserving analysis window:
+// spin4k from CI run 46696581237, lw8k from CI run 46696592278. "ok" = 3 sigma_e <= e_max (0.2).
+const DATA = {"spin4k": {"masses": [35.0, 45.0, 60.0, 80.0, 100.0, 120.0], "fstart": [32.1, 24.9, 18.7, 14.0, 11.2, 9.4], "aligo": {"e20": [0.1724, 0.1463, 0.1329, 0.1303, 0.1437, 0.1774], "sig": [0.0361, 0.0391, 0.0473, 0.0612, 0.0818, 0.1124], "ok": [true, true, true, true, false, false]}, "aplus": {"e20": [0.1467, 0.1185, 0.0967, 0.0834, 0.0776, 0.0759], "sig": [0.0304, 0.0316, 0.0345, 0.0399, 0.0464, 0.0543], "ok": [true, true, true, true, true, true]}, "ce": {"e20": [0.1483, 0.1139, 0.0841, 0.0612, 0.0477, 0.0399], "sig": [0.0308, 0.0303, 0.03, 0.0294, 0.0289, 0.0293], "ok": [true, true, true, true, true, true]}, "et_d": {"e20": [0.1438, 0.1185, 0.093, 0.0662, 0.0527, 0.0445], "sig": [0.0298, 0.0316, 0.0332, 0.0318, 0.0319, 0.0326], "ok": [true, true, true, true, true, true]}}, "lw8k": {"masses": [40.0, 60.0, 80.0, 100.0, 120.0, 160.0], "fstart": [21.7, 14.5, 10.9, 8.7, 7.2, 5.4], "aligo": {"e20": [0.1182, 0.1108, 0.1173, 0.1313, 0.1544, 0.2711], "sig": [0.0362, 0.0508, 0.0703, 0.0937, 0.1215, 0.1953], "ok": [true, true, false, false, false, false]}, "aplus": {"e20": [0.0955, 0.0755, 0.0677, 0.065, 0.0657, 0.0739], "sig": [0.0292, 0.035, 0.0421, 0.0504, 0.0606, 0.0866], "ok": [true, true, true, true, true, false]}, "ce": {"e20": [0.0844, 0.0553, 0.0403, 0.033, 0.0295, 0.0263], "sig": [0.0258, 0.0257, 0.0253, 0.0262, 0.0283, 0.034], "ok": [true, true, true, true, true, true]}, "et_d": {"e20": [0.097, 0.0633, 0.0475, 0.0389, 0.0323, 0.0219], "sig": [0.0297, 0.0294, 0.0298, 0.0308, 0.031, 0.0285], "ok": [true, true, true, true, true, true]}}, "biasAplus60": [[0.0, 0.0], [0.005, 0.0626], [0.01, 0.124], [0.02, 0.2437], [0.03, 0.3604], [0.05, 0.5849], [0.08, 0.8868], [0.12, 1.2348], [0.16, 1.7876]]};
+function biasCrossing(snr) {
+  // linear Cutler-Vallisneri: bias / sigma_stat scales as SNR / 20; first e where it reaches 1
+  const rows = DATA.biasAplus60, k = snr / 20.0;
+  for (let i = 1; i < rows.length; i++) {
+    const r0 = rows[i - 1][1] * k, r1 = rows[i][1] * k;
+    if (r1 >= 1.0) return rows[i - 1][0] + (1.0 - r0) * (rows[i][0] - rows[i - 1][0]) / (r1 - r0);
   }
-};
+  return null;
+}
 function update() {
   const det = document.getElementById("det").value;
   const mod = document.getElementById("model").value;
@@ -284,11 +289,13 @@ function update() {
   const tab = DATA[mod];
   document.getElementById("massVal").textContent = tab.masses[idx];
   document.getElementById("snrVal").textContent = snr.toFixed(0);
-  document.getElementById("outE20").textContent = (tab[det].e20[idx] * scale).toFixed(4);
-  document.getElementById("outSig").textContent = (tab[det].sig[idx] * scale).toFixed(4);
+  const sig = tab[det].sig[idx] * scale;
+  const inModel = 3.0 * sig <= 0.2;
+  document.getElementById("outE20").textContent = inModel ? (tab[det].e20[idx] * scale).toFixed(4) : "> e_max (0.2)";
+  document.getElementById("outSig").textContent = sig.toFixed(4);
   document.getElementById("outFst").textContent = tab.fstart[idx].toFixed(1) + " Hz";
-  // Cutler-Vallisneri 1-sigma bias threshold scales inversely with SNR (0.042 at SNR=20 -> 0.017 at SNR=50).
-  document.getElementById("outBias").textContent = "≈ " + (0.042 * scale).toFixed(4);
+  const ec = biasCrossing(snr);
+  document.getElementById("outBias").textContent = ec === null ? "> 0.16" : "≈ " + ec.toFixed(3);
 }
 ["det", "model", "mass", "snr"].forEach(id => document.getElementById(id).addEventListener("input", update));
 update();

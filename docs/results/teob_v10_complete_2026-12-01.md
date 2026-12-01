@@ -1,6 +1,7 @@
 # TEOBResumS-Dalí v1.0.0 complete validation suite (2026-12-01)
 
-All results below were produced in parallel GitHub Actions CI jobs (run `46652150588`)
+All results below were produced in parallel GitHub Actions CI jobs (run `46652150588`; reproduced
+bit-for-bit and, for the measurability table, corrected in run `46696592278`)
 against real **TEOBResumS-Dalí (`v1.1.2-Dali`)**, real public **SXS Numerical Relativity**
 catalog waveforms, and real **PyTorch CPU** neural / Fourier Neural Operator baselines.
 
@@ -40,19 +41,31 @@ Extending the modelled window from `4000 M` (`f0 = 0.004`) to `8000 M` (`f0 = 0.
 - **DEIM/EIM empirical time nodes:** `k = 59` (amplitude), `k = 67` (phase), concentrating
   automatically at the high-eccentricity window start (`-8000 M`) and merger (`0 M`).
 
-### Controlled 3-sigma `e_min(20 Hz)` gain: `4000 M -> 8000 M` (`q = 2.0`, non-spinning, `SNR = 20`)
+### `e_min(20 Hz)` at 3 sigma: `4000 M -> 8000 M` (`q = 2.0`, non-spinning, `SNR = 20`)
+
+> **Corrected in v1.0.1** (merger-preserving analysis window; CI run `46696592278`). The earlier
+> table showed gains of 1.35x–2.41x in every detector. Most of the aLIGO gain came from the
+> suppressed merger.
 
 | Total mass | `f_start` (`4k -> 8k`) | aLIGO (`4k -> 8k`) | LIGO A+ / LIGO-India (`4k -> 8k`) | Cosmic Explorer (`4k -> 8k`) | Einstein Telescope ET-D (`4k -> 8k`) |
 |---:|---|---|---|---|---|
-| 40 Msun | `27.8 -> 21.7 Hz` | `0.132 -> 0.090` (1.47x) | `0.115 -> 0.082` (1.41x) | `0.110 -> 0.081` (1.35x) | `0.114 -> 0.086` (1.33x) |
-| 60 Msun | `18.5 -> 14.5 Hz` | `0.106 -> 0.066` (1.59x) | `0.083 -> 0.057` (1.45x) | `0.073 -> 0.052` (1.40x) | `0.081 -> 0.054` (1.52x) |
-| 80 Msun | `13.9 -> 10.9 Hz` | `0.093 -> 0.055` (1.69x) | `0.069 -> 0.046` (1.52x) | `0.054 -> 0.037` (1.44x) | `0.058 -> 0.040` (1.46x) |
-| 100 Msun | `11.1 -> 8.7 Hz` | `0.093 -> 0.049` (1.89x) | `0.062 -> 0.039` (1.59x) | `0.042 -> 0.030` (1.41x) | `0.046 -> 0.032` (1.40x) |
-| 120 Msun | `9.3 -> 7.2 Hz` | `0.095 -> 0.045` (2.09x) | `0.057 -> 0.034` (1.66x) | `0.035 -> 0.026` (1.37x) | `0.038 -> 0.027` (1.39x) |
-| 160 Msun | `6.9 -> 5.4 Hz` | `0.110 -> 0.046` (2.41x) | `0.053 -> 0.029` (1.84x) | `0.029 -> 0.021` (1.38x) | **`0.028 -> 0.019` (1.52x)** |
+| 40 Msun | `27.8 -> 21.7 Hz` | `0.144 -> 0.118` (1.21x) | `0.121 -> 0.096` (1.27x) | `0.112 -> 0.084` (1.33x) | `0.120 -> 0.097` (1.23x) |
+| 60 Msun | `18.5 -> 14.5 Hz` | `0.123 -> 0.111` (1.11x) | `0.090 -> 0.075` (1.20x) | `0.075 -> 0.055` (1.36x) | `0.087 -> 0.063` (1.38x) |
+| 80 Msun | `13.9 -> 10.9 Hz` | `0.119 -> 0.117` (1.01x) † | `0.077 -> 0.068` (1.14x) | `0.055 -> 0.040` (1.37x) | `0.062 -> 0.047` (1.32x) |
+| 100 Msun | `11.1 -> 8.7 Hz` | `0.128 -> 0.131` (0.98x) † | `0.071 -> 0.065` (1.09x) | `0.044 -> 0.033` (1.32x) | `0.050 -> 0.039` (1.28x) |
+| 120 Msun | `9.3 -> 7.2 Hz` | `0.144 -> 0.154` (0.93x) † | `0.069 -> 0.066` (1.05x) | `0.037 -> 0.029` (1.25x) | `0.042 -> 0.032` (1.29x) |
+| 160 Msun | `6.9 -> 5.4 Hz` | `0.217 -> 0.271` (0.80x) † | `0.073 -> 0.074` (0.99x) † | `0.031 -> 0.026` (1.17x) | `0.031 -> 0.022` (1.40x) |
 
-At `SNR = 100` (typical loud 3G events), the `8000 M` ET-D threshold at `160 Msun` reaches
-**`e_min(20 Hz) ~ 0.0037`**.
+† = `3 sigma_e` at the window start exceeds the model's `e_max = 0.2` (not measurable within the model).
+
+The longer window adds inspiral at lower frequency, so it helps exactly where the detector can
+see that band:
+- `CE` and `ET-D` gain 1.2x–1.4x at every mass;
+- `A+` (`f_low = 10 Hz`) gains up to 1.27x at low mass;
+- `aLIGO` (`f_low = 20 Hz`) gains little or nothing: the added cycles lie below its band.
+
+The best threshold is `ET-D` at `160 Msun`: `e_min(20 Hz) = 0.0219` at SNR = 20, about `0.0044` at
+SNR = 100 (`CE`: `0.0263`).
 
 ![Long window 8000 M 3G study](../figures/teob_v10_long_window_3g.png)
 

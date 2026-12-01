@@ -45,7 +45,7 @@ from .sampling import ParamSpace
 from .surrogate import Surrogate
 from .validate import validate
 
-__version__ = "1.0.0"
+__version__ = "1.0.1"
 
 __all__ = [
     "DEFAULT_MODES", "DETECTORS", "EmpiricalInterpolant", "FNOSurrogate", "FisherResult",

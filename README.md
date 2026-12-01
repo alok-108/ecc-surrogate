@@ -6,7 +6,7 @@ eccentric binary-black-hole waveforms in **`0.19–2.0 ms`** on CPU — **`135x`
 faster than `TEOBResumS-Dalí` — with drop-in **Bilby** and **Relative Binning** support to
 answer **how well residual eccentricity can be measured**.
 
-> **Release `v1.0.0` (Dec 2026):** Every physics number below is verified on GitHub Actions CI
+> **Release `v1.0.1` (Dec 2026):** Every physics number below is verified on GitHub Actions CI
 > against real **TEOBResumS-Dalí (`v1.1.2-Dali`)**, real public **SXS Numerical Relativity**
 > eccentric catalog waveforms, and **PyTorch CPU** neural / Fourier Neural Operator baselines.
 > Interactive offline report: [docs/index.html](docs/index.html).
@@ -47,50 +47,67 @@ uniform Sobol (`2038` waveforms) on 104 held-out `TEOBResumS-Dalí` waveforms:
 
 ![Multi-mode adaptive comparison](docs/figures/teob_v04_multimode_adaptive.png)
 
-### 3. Residual eccentricity measurability, 8000 M 3G gain, and Cutler–Vallisneri spin bias
+### 3. Residual eccentricity measurability, 8000 M 3G gain, and circular-template spin bias
 
-Full tables: [teob_v04_science_2026-12-01.md](docs/results/teob_v04_science_2026-12-01.md) and
-[teob_v10_complete_2026-12-01.md](docs/results/teob_v10_complete_2026-12-01.md).
+> **Corrected in v1.0.1.** v1.0.0 computed these with an analysis window whose end taper ran
+> through the merger (peak amplitude x0.68). The numbers below use the merger-preserving
+> window and were regenerated on CI. Several headline values changed, most of all the spin
+> bias. Details: [METHOD §8](docs/METHOD.md),
+> [teob_v04_science](docs/results/teob_v04_science_2026-12-01.md),
+> [teob_v10_complete](docs/results/teob_v10_complete_2026-12-01.md).
 
-- **Detector thresholds (`SNR = 20`, exact `1/SNR` scaling):**
-  - *5-D aligned-spin (`-4000 M`, `q = 2, chi1 = 0.2, chi2 = -0.1`):* at `M = 60 Msun`,
-    `e_min(3σ, 20 Hz) = 0.126` (**aLIGO**), `0.103` (**LIGO A+ / LIGO-India**), `0.100` (**ET-D**);
-    at `M = 120 Msun`, `0.109 -> 0.065 (A+) -> 0.045 (ET-D)`.
-  - *Long-window `-8000 M` vs `-4000 M` (`q = 2`, non-spinning, reaching `f_start = 5.4 Hz` at `160 Msun`):*
-    doubling inspiral duration cuts `e_min(3σ, 20 Hz)` by **1.35x–2.41x** across all 4 detectors,
-    reaching **`0.029` (LIGO A+)**, **`0.021` (Cosmic Explorer)**, and **`0.019` (ET-D)** at `SNR = 20`
-    (`e_min(20 Hz) ~ 0.0037` at `SNR = 100` in ET-D!).
-- **Higher-mode degeneracy breaking (`q = 2.5, M = 80 Msun, LIGO A+, SNR = 20`):**
-  Adding `(2,1), (3,3), (4,4)` cuts `sigma(chi_eff)` by **3.45x** (`0.208 -> 0.060`) and tightens
-  `sigma_e` by **6.2%** at edge-on inclination.
-- **Cutler–Vallisneri circular-template spin bias (`M = 60 Msun, LIGO A+`):**
-  Fitting eccentric signals with quasi-circular templates biases `chi_eff` **negatively**
-  (`-0.114` at `e_ref = 0.02`, `-0.282` at `e_ref = 0.05`), crossing `1 sigma` statistical
-  error at **`e_ref ~ 0.042` (`SNR = 20`)** and **`e_ref ~ 0.017` (`SNR = 50`)** — well before
-  eccentricity is `3 sigma` detectable.
+Fisher estimates for a single detector, `SNR = 20`, marginalised over masses, spins, `t_c`,
+phase and amplitude. `e_min` is `3 sigma_e` at the window start, mapped to 20 Hz with Peters'
+`e ~ f^(-19/18)`. Errors scale as `1/SNR`.
+
+- **Detector thresholds** (5-D model, `-4000 M`, `q = 2, chi1 = 0.2, chi2 = -0.1`):
+  `e_min(20 Hz)` at `M = 60 Msun` is `0.133` (**aLIGO**), `0.097` (**LIGO A+ / LIGO-India**),
+  `0.084` (**CE**) and `0.093` (**ET-D**). At `120 Msun` it is `0.076` (A+), `0.040` (CE) and
+  `0.044` (ET-D). For aLIGO at `M >= 100 Msun`, `3 sigma_e` exceeds the model's `e_max = 0.2`:
+  not measurable within the modelled range.
+- **Longer window (`-8000 M` vs `-4000 M`, `q = 2`, non-spinning):** the extra inspiral cycles
+  lie at low frequency.
+  - CE and ET-D improve by **1.2x–1.4x** at every mass; A+ improves by up to 1.27x at low
+    mass; aLIGO barely improves, because the added cycles fall below its 20 Hz cutoff.
+  - The best threshold is **ET-D at 160 Msun: `e_min(20 Hz) = 0.022`** at `SNR = 20`
+    (`~0.004` at `SNR = 100`).
+  - Even the 8000 M window starts at 5.4–22 Hz, so for 3G detectors these are still
+    conservative upper bounds.
+- **Higher modes** (`q = 2.5, M = 80 Msun, LIGO A+, SNR = 20`): adding `(2,1), (3,3), (4,4)`
+  cuts `sigma(chi_eff)` by **3.3x** (`0.140 -> 0.042`) at edge-on inclination. `sigma_e`
+  improves by only 4%: the modes break the mass-ratio/spin degeneracy, not the eccentricity
+  one.
+- **Circular-template spin bias** (linear Cutler–Vallisneri estimate, `M = 60 Msun, LIGO A+`):
+  ignoring eccentricity biases `chi_eff` negatively (`-0.034` at `e_ref = 0.02`, `-0.081` at
+  `0.05`). The bias reaches `1 sigma` at `e_ref ~ 0.09` (`SNR = 20`) and `~0.034`
+  (`SNR = 50`), close to where the eccentricity itself becomes `3 sigma` measurable (`0.10` /
+  `0.04` at the same reference time). These are at the edge of a linear estimate (mismatch
+  `~2e-2` and `~2e-3` at the crossings), so they need full PE to confirm.
 
 ![Measurability and spin bias](docs/figures/teob_v04_measurability.png)
 ![Long-window 8000 M 3G study](docs/figures/teob_v10_long_window_3g.png)
 
 ### 4. Zero-inverse-crime relative-binning Bayesian PE recovery
 
-Injecting a **real held-out TEOBResumS-Dalí waveform** (`M = 60 Msun, q = 1.852, chi_eff = -0.336,
-e_ref = 0.0603`, `LIGO A+`, `SNR = 25`) and recovering all 6 parameters using the surrogate inside
-`RelativeBinningLikelihood` (`77` frequency bins, `|logL_RB - logL_exact| = 0.24 / 308.4 = 0.08%`)
-takes **`16.9 s`** on CPU:
+Inject a **real held-out TEOBResumS-Dalí waveform** (`M = 60 Msun, q = 1.852, chi_eff = -0.336,
+e_ref = 0.0603`, `LIGO A+`, `SNR = 25`) and recover the 6 intrinsic parameters with the surrogate
+inside `RelativeBinningLikelihood` (`77` bins, `|logL_RB - logL_exact| = 0.22 / 309.3`).
+Extrinsic parameters are fixed at their true values. The run takes **`22 s`** on a CI CPU.
 
-- Recovered **`e_ref = 0.0588 ± 0.0264`** (truth `0.0603`, Fisher `1σ = 0.0317`),
-  **`M_tot = 60.26 ± 0.86`**, **`q = 1.860 ± 0.100`**, **`chi_eff = -0.312 ± 0.045`**.
-- Real `TEOBResumS-Dalí` circular null injection (`e_true = 0.0`) recovers
-  `(e_x, e_y) = (-0.003 ± 0.027, -0.003 ± 0.028)` with 95% upper limit `e_ref < 0.070`.
+- Recovered **`e_ref = 0.065 ± 0.028`** (truth `0.060`, Fisher `1 sigma = 0.031`),
+  **`M_tot = 59.8 ± 0.7`**, **`q = 1.84 ± 0.08`**, **`chi_eff = -0.339 ± 0.037`**.
+- A circular TEOBResumS-Dalí null injection (`e_true = 0`) gives
+  `(e_x, e_y) = (-0.006 ± 0.029, -0.003 ± 0.029)`, with a 95% upper limit of `e_ref < 0.075`.
 
 ![Relative-binning Bayesian recovery](docs/figures/teob_v04_pe_recovery.png)
 
 ### 5. Public SXS Numerical Relativity three-way systematics (`6` simulations)
 
 Across 6 public eccentric SXS NR simulations (`SXS:BBH:1355, 1356, 1364, 1365, 1371`, and
-aligned-spin `SXS:BBH:0089` with `chi1 = -0.5`), blind evaluation of our 5-D surrogate shows
-that **surrogate emulation error is 20x–375x smaller than EOB-vs-NR systematics**:
+aligned-spin `SXS:BBH:0089` with `chi1 = -0.5`), TEOBResumS-Dalí's initial `(e0, anomaly)` is
+fitted to each NR waveform. The 5-D surrogate is then evaluated, without further tuning, at
+TEOB's measured `(e_ref, l_ref)`. **The surrogate's emulation error is 20x–375x smaller than
+the EOB-vs-NR systematics**:
 
 - Median white mismatch: **`Surrogate vs TEOB = 3.0e-5`** vs **`TEOB vs SXS NR = 5.7e-4`**
   (`Surrogate vs SXS NR = 6.4e-4`; aLIGO 60 Msun down to `1.3e-6` vs `5.0e-4` on `SXS:BBH:1364`).
@@ -123,9 +140,9 @@ global temporal phase coherence.
 ```bash
 pip install -e ".[dev]"          # core NumPy/SciPy package + tests/plotting
 pip install -e ".[ml]"           # optional: PyTorch for NeuralSurrogate & FNOSurrogate
-pip install -e ".[pe]"           # optional: Bilby for make_bilby_waveform_generator
+pip install -e ".[pe]"           # optional: bilby[gw] for make_bilby_waveform_generator
 pip install -e ".[nr]"           # optional: sxs catalog for NR systematics
-pytest                           # 61 tests (4 TEOB tests skipped unless EOBRun_module is installed)
+pytest                           # 4 TEOB + 3 Bilby tests are skipped unless EOBRun_module / bilby are installed
 ```
 
 To generate new `TEOBResumS-Dalí` training sets (Linux / Colab / CI; not needed to evaluate
@@ -166,8 +183,13 @@ sur = Surrogate.load("surrogate_v1_teob_dali_5d_4mode.npz")
 wf = sur(q=2.0, chi1=0.2, chi2=-0.1, ecc=0.08, anomaly=1.0)
 hp, hc = wf.polarizations(inclination=1.05, phi_ref=0.0)   # (2,2)+(2,1)+(3,3)+(4,4)
 
-# Drop-in Bilby frequency-domain source model:
-#   wfg = make_bilby_waveform_generator(sur, duration=4.0, sampling_frequency=2048.0)
+# Bilby (tested against real Bilby in CI: injection, likelihood, TD/FD, relative binning):
+from eccsur import make_bilby_waveform_generator
+wfg = make_bilby_waveform_generator(sur, duration=4.0, sampling_frequency=2048.0, minimum_frequency=20.0)
+# -> bilby.gw.likelihood.GravitationalWaveTransient(ifos, wfg)
+#    or RelativeBinningGravitationalWaveTransient(ifos, wfg, fiducial_parameters=...)
+# Bilby parameters: mass_1, mass_2, a_1, a_2, eccentricity, mean_anomaly (both at t = -4000 M),
+# luminosity_distance, theta_jn, phase, plus the usual ra, dec, psi, geocent_time.
 ```
 
 ## Layout
@@ -190,7 +212,7 @@ hp, hc = wf.polarizations(inclination=1.05, phi_ref=0.0)   # (2,2)+(2,1)+(3,3)+(
 | `docs/index.html` | standalone offline interactive scientific report and residual-eccentricity calculator |
 | `notebooks/colab_teob_dali.ipynb` | end-to-end Google Colab notebook |
 
-## Completed Roadmap
+## Roadmap
 
 - [x] TEOBResumS-Dalí built and tested in CI; surrogate pipeline with mismatches and benchmarks
 - [x] Reference-time `(e, l)` labels with the standardised definition, cross-checked against `gw_eccentricity` (`4.8e-5` rel)
@@ -199,9 +221,11 @@ hp, hc = wf.polarizations(inclination=1.05, phi_ref=0.0)   # (2,2)+(2,1)+(3,3)+(
 - [x] Multi-mode aligned-spin eccentric surrogate (`(2,2), (2,1), (3,3), (4,4)`) in co-orbital frame (`< 1e-12` vs `TEOBResumS`)
 - [x] LOO-guided adaptive enrichment (`eccsur refine`) cutting worst-case 5-D multi-mode errors 2–7x
 - [x] Reference-frequency eccentricity mapping (`10 / 20 Hz`) + Peters evolution + DEIM/EIM empirical time nodes
-- [x] Residual eccentricity measurability (`aLIGO`, `A+`, `CE`, `ET-D`), Cutler–Vallisneri spin bias, & zero-inverse-crime relative-binning PE
-- [x] Drop-in Bilby TD/FD waveform source-model plugin (`eccsur.bilby_plugin`)
-- [x] Long-window (`-8000 M`) 3G low-frequency coverage (`f_start = 5.4 Hz` at `160 Msun`, `e_min = 0.019` at `SNR=20` in ET-D)
+- [x] Residual eccentricity measurability (`aLIGO`, `A+`, `CE`, `ET-D`), linear Cutler–Vallisneri spin bias, & zero-inverse-crime relative-binning PE
+- [x] Bilby TD/FD source models following Bilby's conventions, incl. relative binning, tested against real Bilby in CI
+- [x] Long-window (`-8000 M`) 3G low-frequency coverage (`f_start = 5.4 Hz` at `160 Msun`, `e_min = 0.022` at `SNR=20` in ET-D)
+- [ ] Full-PE check of the linear spin-bias estimate; multi-detector Fisher with sky/polarisation marginalisation
+- [ ] Bring the worst-case (high-e, extreme-spin) mismatch below `1e-3` everywhere
 - [x] Public SXS Numerical Relativity three-way systematics (`6` simulations; surrogate error 20–375x below EOB-vs-NR systematics)
 - [x] Controlled comparison with learned surrogates (Random Fourier, PyTorch ResMLP, Direct FNO-1D)
 
