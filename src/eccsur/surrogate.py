@@ -108,6 +108,24 @@ def tune_scales(F: np.ndarray, groups: np.ndarray, Y: np.ndarray, weights: np.nd
     return np.exp(log_s[groups]), info
 
 
+def thin_points(F: np.ndarray, min_sep: float) -> np.ndarray:
+    """Indices of a well-spaced subset (farthest-point order) with pairwise distance >= min_sep.
+
+    Polyharmonic systems become ill-conditioned when points crowd together. This happens
+    when many training points project onto a low-dimensional subspace, as the quasi-circular
+    twins do onto (q, chi1, chi2). Crowded points add round-off, not information.
+    """
+    keep = [0]
+    dist = np.linalg.norm(F - F[0], axis=1)
+    while True:
+        i = int(np.argmax(dist))
+        if dist[i] < min_sep:
+            break
+        keep.append(i)
+        dist = np.minimum(dist, np.linalg.norm(F - F[i], axis=1))
+    return np.sort(np.array(keep))
+
+
 class Surrogate:
     """Maps a parameter point to the aligned (2,2) mode on a fixed time grid."""
 
@@ -159,7 +177,7 @@ class Surrogate:
             smoothing: float = 0.0, epsilon: float | None = None,
             neighbors: int | None = None, max_rank: int | None = None,
             decomposition: str = "direct", spin_basis: str | None = None,
-            tune_scales: bool = False) -> "Surrogate":
+            tune_scales: bool = False, circ_min_sep: float = 0.02) -> "Surrogate":
         rbf_options = {"kernel": kernel, "smoothing": smoothing}
         for key, val in (("degree", degree), ("epsilon", epsilon), ("neighbors", neighbors)):
             if val is not None:
@@ -186,16 +204,17 @@ class Surrogate:
         if not circ_names:
             raise ValueError("circ_residual needs at least one free non-eccentric parameter")
 
+        circ_space = train.space.without(ECC_NAMES)
         Xc = train.params[:, [train.space.names.index(n) for n in circ_names]]
-        _, uniq = np.unique(np.round(Xc, 10), axis=0, return_index=True)
-        uniq = np.sort(uniq)
+        # The twins live in fewer dimensions, so they crowd: keep a well-spaced subset.
+        sel = thin_points(circ_space.features(Xc, spin_basis=spin_basis), circ_min_sep)
         circ = cls._fit_component(
-            train.space.without(ECC_NAMES), train.t, Xc[uniq], train.circ_amp[uniq],
-            train.circ_phase[uniq], amp_weight=1.0 / float(np.mean(train.circ_amp**2)),
-            meta={"n_train": int(len(uniq))}, **common)
+            circ_space, train.t, Xc[sel], train.circ_amp[sel], train.circ_phase[sel],
+            amp_weight=1.0 / float(np.mean(train.circ_amp**2)),
+            meta={"n_train": int(len(sel)), "min_sep": circ_min_sep}, **common)
         d_lnamp = np.log(train.amp / train.circ_amp)
         d_phase = train.phase - train.circ_phase
-        meta.update({"circ_n_train": int(len(uniq)), "circ_amp_rank": circ.amp_basis.rank,
+        meta.update({"circ_n_train": int(len(sel)), "circ_amp_rank": circ.amp_basis.rank,
                      "circ_phase_rank": circ.phase_basis.rank})
         return cls._fit_component(train.space, train.t, train.params, d_lnamp, d_phase,
                                   amp_weight=1.0, meta=meta, circ=circ, **common)
