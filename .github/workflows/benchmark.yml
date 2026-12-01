@@ -37,13 +37,25 @@ on:
         description: "Run Pillar 1 (v2.0): GR Peters-Flux + 1.5PN manifold vs legacy eff on real 5-D 4-mode TEOBResumS-Dali"
         type: boolean
         default: false
+      run_v20_p234:
+        description: "Run Pillars 2, 3 & 4 in parallel (SXS competitors, Bilby H1-L1-V1-A1 PE & P-P, real GWOSC events)"
+        type: boolean
+        default: false
+      p1_run_id:
+        description: "GitHub Actions run ID containing bench-v20-p1-peters checkpoint (for Pillars 2, 3, 4)"
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+  actions: read
 
 env:
   TEOB_TAG: v1.1.2-Dali
 
 jobs:
   convergence:
-    if: ${{ !inputs.only_crosscheck && !inputs.only_v04_science && !inputs.run_v10_complete && !inputs.run_v20_p1 }}
+    if: ${{ !inputs.only_crosscheck && !inputs.only_v04_science && !inputs.run_v10_complete && !inputs.run_v20_p1 && !inputs.run_v20_p234 }}
     runs-on: ubuntu-latest
     timeout-minutes: 120
     strategy:
@@ -74,7 +86,7 @@ jobs:
           path: results/
 
   crosscheck:
-    if: ${{ !inputs.only_v04_science && !inputs.run_v10_complete && !inputs.run_v20_p1 && (inputs.only_crosscheck || contains(inputs.experiments, 'reference')) }}
+    if: ${{ !inputs.only_v04_science && !inputs.run_v10_complete && !inputs.run_v20_p1 && !inputs.run_v20_p234 && (inputs.only_crosscheck || contains(inputs.experiments, 'reference')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -101,7 +113,7 @@ jobs:
 
   summary:
     needs: convergence
-    if: ${{ always() && !inputs.only_crosscheck && !inputs.only_v04_science && !inputs.run_v10_complete && !inputs.run_v20_p1 }}
+    if: ${{ always() && !inputs.only_crosscheck && !inputs.only_v04_science && !inputs.run_v10_complete && !inputs.run_v20_p1 && !inputs.run_v20_p234 }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -242,3 +254,106 @@ jobs:
         with:
           name: bench-v20-p1-peters
           path: results/p1/
+
+  v20-p2-sxs-competitors:
+    if: ${{ inputs.run_v20_p234 }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+      - name: Download Pillar 1 v2.0 checkpoint
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          mkdir -p p1_ckpt
+          if [ -n "${{ inputs.p1_run_id }}" ]; then
+            gh run download "${{ inputs.p1_run_id }}" -n bench-v20-p1-peters -D p1_ckpt
+          fi
+      - name: Install GSL, TEOBResumS-Dali, SXS, and competitor waveform packages
+        run: |
+          sudo apt-get update && sudo apt-get install -y libgsl-dev
+          python -m pip install --upgrade pip setuptools numpy cython
+          git clone --depth 1 --branch "$TEOB_TAG" https://github.com/teobresums/teobresums.git /tmp/teobresums
+          (cd /tmp/teobresums/Python && pip install .)
+          pip install -e ".[dev]" sxs
+          pip install gw_eccentricity || true
+          pip install pyseobnr || true
+          pip install gwModels gwsurrogate || true
+      - name: Run Pillar 2 independent multi-model SXS NR benchmark
+        run: |
+          MODEL_ARG=""
+          if [ -f p1_ckpt/surrogate_v2_teob_dali_5d_4mode.npz ]; then
+            MODEL_ARG="--model p1_ckpt/surrogate_v2_teob_dali_5d_4mode.npz"
+          fi
+          python benchmarks/compare_competitors_sxs.py $MODEL_ARG --out results/p2 --jobs "$(nproc)" --max-sxs 16
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: bench-v20-p2-sxs
+          path: results/p2/
+
+  v20-p3-bilby-pe-pp:
+    if: ${{ inputs.run_v20_p234 }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Download Pillar 1 v2.0 checkpoint
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          mkdir -p p1_ckpt
+          gh run download "${{ inputs.p1_run_id }}" -n bench-v20-p1-peters -D p1_ckpt
+      - name: Install GSL, TEOBResumS-Dali, Bilby, and SXS
+        run: |
+          sudo apt-get update && sudo apt-get install -y libgsl-dev
+          python -m pip install --upgrade pip setuptools numpy
+          git clone --depth 1 --branch "$TEOB_TAG" https://github.com/teobresums/teobresums.git /tmp/teobresums
+          (cd /tmp/teobresums/Python && pip install .)
+          pip install -e ".[dev,pe]" sxs
+      - name: Run Pillar 3 full nonlinear multi-detector Bilby PE, SXS NR injections & P-P test
+        run: |
+          python benchmarks/run_p3_bilby_pe_pp.py \
+            --model p1_ckpt/surrogate_v2_teob_dali_5d_4mode.npz \
+            --out results/p3 --jobs "$(nproc)" --ladder-snr 35 --n-pp 36 --nlive 200 --nlive-pp 140
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: bench-v20-p3-bilby
+          path: results/p3/
+
+  v20-p4-gwosc-events:
+    if: ${{ inputs.run_v20_p234 }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Download Pillar 1 v2.0 checkpoint
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          mkdir -p p1_ckpt
+          gh run download "${{ inputs.p1_run_id }}" -n bench-v20-p1-peters -D p1_ckpt
+      - name: Install Bilby, GWpy, and GWOSC
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev,pe]" gwpy gwosc h5py
+      - name: Run Pillar 4 real LIGO/Virgo GWOSC Bayesian PE (GW150914, GW170814, GW190521_074359)
+        run: |
+          python benchmarks/run_p4_gwosc_pe.py \
+            --model p1_ckpt/surrogate_v2_teob_dali_5d_4mode.npz \
+            --out results/p4 --jobs "$(nproc)" --nlive 220
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: bench-v20-p4-gwosc
+          path: results/p4/
