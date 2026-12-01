@@ -173,7 +173,14 @@ class Surrogate:
         if kernel not in _POLYHARMONIC or self.rbf_options.get("smoothing", 0.0) != 0.0:
             raise ValueError("exact LOO residuals require a polyharmonic kernel with smoothing=0")
         F = self._features(self.X_train)
-        E = loo_errors(F, self.coeffs, kernel)
+        # Guard against coincident feature nodes (e.g. repeated e=0 anchors with different anomalies).
+        keep = thin_points(F, 1e-7)
+        if len(keep) < len(F):
+            E_sub = loo_errors(F[keep], self.coeffs[keep], kernel)
+            E = np.zeros_like(self.coeffs)
+            E[keep] = E_sub
+        else:
+            E = loo_errors(F, self.coeffs, kernel)
         k = self.amp_basis.rank
         amp_scale = float(np.mean(self.amp_basis.mean**2)) or 1.0
         amp_w = 1.0 if self.circ is not None else 1.0 / amp_scale

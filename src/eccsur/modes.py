@@ -139,7 +139,10 @@ def synthesize_polarizations(
 ) -> tuple[np.ndarray, np.ndarray]:
     """Synthesise ``(h_plus, h_cross)`` from positive-``m`` multipoles of an aligned-spin binary.
 
-    Uses ``h_+ - i h_x = sum_{l, m > 0} [ {}_{-2}Y_{lm} h_{lm} + (-1)^l {}_{-2}Y_{l,-m} h_{lm}^* ]``.
+    Uses ``h_+ - i h_x = sum_{l, m > 0} [ {}_{-2}Y_{lm}(iota, phi_ref) h_{lm}
+    + (-1)^l {}_{-2}Y_{l,-m}(iota, phi_ref) h_{lm}^* ]``.
+    Note: TEOBResumS ``EOBRunPy`` passes ``phi = pi/2 - coalescence_angle`` into its
+    internal ``compute_hpc`` sum (matching LAL convention).
     """
     if not modes_dict:
         raise ValueError("modes_dict must contain at least one mode")

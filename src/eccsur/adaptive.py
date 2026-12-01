@@ -147,6 +147,39 @@ def targets_to_gen_params(
     return gen_space, out
 
 
+def _subset_waveform_set(ws: WaveformSet, keep: np.ndarray) -> WaveformSet:
+    keep = np.asarray(keep, dtype=int)
+    circ_amp = None if ws.circ_amp is None else ws.circ_amp[keep]
+    circ_phase = None if ws.circ_phase is None else ws.circ_phase[keep]
+    hm = None if not ws.higher_modes else {lm: arr[keep] for lm, arr in ws.higher_modes.items()}
+    meta = dict(ws.meta)
+    if "gen_params" in meta:
+        meta["gen_params"] = [meta["gen_params"][i] for i in keep]
+    return WaveformSet(
+        ws.space, ws.params[keep], ws.t.copy(), ws.amp[keep], ws.phase[keep],
+        meta, circ_amp, circ_phase, higher_modes=hm,
+    )
+
+
+def _filter_crowded(existing_F: np.ndarray, new_F: np.ndarray, min_sep: float) -> np.ndarray:
+    """Indices of ``new_F`` staying at least ``min_sep`` from ``existing_F`` and each other.
+
+    Polyharmonic RBF matrices become ill-conditioned when two nodes nearly coincide, which
+    can happen in reference-time mode when a newly generated waveform's measured anomaly
+    happens to land right next to an existing training point.
+    """
+    if min_sep <= 0.0 or len(new_F) == 0:
+        return np.arange(len(new_F), dtype=int)
+    active = existing_F
+    keep: list[int] = []
+    for i in range(len(new_F)):
+        d_min = float(np.min(np.linalg.norm(active - new_F[i], axis=1)))
+        if d_min >= min_sep:
+            keep.append(i)
+            active = np.vstack([active, new_F[i : i + 1]])
+    return np.asarray(keep, dtype=int)
+
+
 def refine_dataset(
     train: WaveformSet,
     sur: Surrogate,
@@ -155,10 +188,11 @@ def refine_dataset(
     n_jobs: int = 1,
     beta: float = 0.5,
     pool_size: int = 16384,
+    min_sep: float = 0.025,
     seed: int = 42,
     verbose: bool = True,
 ) -> tuple[WaveformSet, dict]:
-    """Generate ``n_add`` LOO-targeted waveforms and merge them into ``train``."""
+    """Generate ``n_add`` LOO-targeted waveforms and merge well-separated ones into ``train``."""
     X_target, diag = propose_points(sur, n_add, pool_size=pool_size, beta=beta, seed=seed)
     gen_space, X_gen = targets_to_gen_params(train, X_target, seed=seed + 1)
 
@@ -187,7 +221,19 @@ def refine_dataset(
         ecc_max=ecc_max,
         modes=train.modes if len(train.modes) > 1 else None,
     )
-    merged = WaveformSet.concat([train, batch])
-    diag["n_added_usable"] = int(len(batch))
+    spin_basis = sur.feature_opts.get("spin_basis")
+    F_exist = train.space.features(train.params, spin_basis=spin_basis)
+    F_batch = train.space.features(batch.params, spin_basis=spin_basis)
+    keep = _filter_crowded(F_exist, F_batch, min_sep=min_sep)
+    n_dropped = len(batch) - len(keep)
+    if len(keep) == 0:
+        merged = train
+    else:
+        merged = WaveformSet.concat([train, _subset_waveform_set(batch, keep)])
+    diag["n_added_raw"] = int(len(batch))
+    diag["n_dropped_crowded"] = int(n_dropped)
+    diag["n_added_usable"] = int(len(keep))
     diag["n_total"] = int(len(merged))
+    if verbose and n_dropped:
+        print(f"  dropped {n_dropped}/{len(batch)} crowded points (min_sep={min_sep})", flush=True)
     return merged, diag

@@ -23,7 +23,7 @@ def lik_surrogate():
     kw = {"f0": 0.009, "dt": 0.5}
     ref = {"t_ref": -500.0, "method": "residual_frequency"}
     X = gen.sample(80, "sobol", seed=4, include_corners=True)
-    X = np.vstack([X, [[1.0, 0.0, 0.0], [1.6, 0.0, 0.0], [2.2, 0.0, 0.0]]])
+    X = np.vstack([X, [[1.3, 0.0, 0.0], [1.6, 0.0, 0.0], [1.9, 0.0, 0.0]]])
     ws = generate_set(gen, X, "toy", grid, kw, verbose=False, reference=ref, ecc_max=0.10)
     return Surrogate.fit(ws)
 

@@ -30,7 +30,8 @@ def test_refine_dataset_improves_held_out_accuracy_and_supports_reference_mode()
     ref = {"t_ref": -500.0, "method": "residual_frequency"}
 
     X0 = gen.sample(64, "sobol", seed=1, include_corners=True)
-    X0 = np.vstack([X0, [[1.0, 0.0, 0.0], [1.5, 0.0, 0.0], [2.0, 0.0, 0.0]]])
+    # Interior circular anchors (q=1.0 and q=2.0 with ecc=0 are already in corners).
+    X0 = np.vstack([X0, [[1.25, 0.0, 0.0], [1.5, 0.0, 0.0], [1.75, 0.0, 0.0]]])
     tr0 = generate_set(gen, X0, "toy", grid, kw, verbose=False, reference=ref, ecc_max=0.14)
     te = generate_set(gen, gen.sample(16, "uniform", seed=11), "toy", grid, kw, verbose=False,
                       reference=ref, ecc_max=0.13)

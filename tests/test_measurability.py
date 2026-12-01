@@ -28,7 +28,7 @@ def ref_hm_surrogate():
     kw = {"f0": 0.008, "dt": 0.5}
     ref = {"t_ref": -600.0, "method": "residual_frequency"}
     X = gen.sample(110, "sobol", seed=2, include_corners=True)
-    X = np.vstack([X, [[1.0, 0.0, 0.0], [1.75, 0.0, 0.0], [2.5, 0.0, 0.0]]])
+    X = np.vstack([X, [[1.35, 0.0, 0.0], [1.75, 0.0, 0.0], [2.15, 0.0, 0.0]]])
     ws = generate_set(gen, X, "toy", grid, kw, verbose=False, reference=ref, ecc_max=0.12,
                       modes="22,21,33,44")
     return Surrogate.fit(ws)

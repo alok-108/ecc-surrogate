@@ -43,20 +43,22 @@ def test_teob_higher_modes_and_polarizations_match_eobrun():
     assert np.max(np.abs(w_eq.mode(4, 4))) > 0.0
 
     # 2. Unequal-mass aligned-spin: our spin-weighted Ylm synthesis must match TEOBResumS's hp, hc!
-    iota, phi_ref = np.pi / 3.0, 0.4
+    # TEOBResumS.c calls compute_hpc with phi = pi/2 - coalescence_angle.
+    iota, phi_c = np.pi / 3.0, 0.4
     modes = ((2, 2), (2, 1), (3, 3), (4, 4))
     w = teob_dali(q=2.5, ecc=0.1, chi1=0.3, chi2=-0.2, f0=0.004, modes=modes)
-    hp_our, hc_our = w.polarizations(iota, phi_ref)
+    hp_our, hc_our = w.polarizations(iota, np.pi / 2.0 - phi_c)
 
     pars = {
         "M": 1.0, "q": 2.5, "chi1": 0.3, "chi2": -0.2,
         "LambdaAl2": 0.0, "LambdaBl2": 0.0, "ecc": 0.1, "anomaly": np.pi, "ecc_freq": 3,
         "domain": 0, "use_geometric_units": "yes", "initial_frequency": 0.004,
-        "interp_uniform_grid": "no", "inclination": iota, "coalescence_angle": phi_ref,
+        "interp_uniform_grid": "no", "inclination": iota, "coalescence_angle": phi_c,
         "use_mode_lm": [mode_to_k(l, m) for l, m in modes], "arg_out": "yes",
     }
     t_raw, hp_raw, hc_raw, _hlm, _dyn = EOBRun_module.EOBRunPy(pars)
     keep = np.concatenate([[True], np.diff(t_raw) > 0])
     hp_teob = np.asarray(hp_raw, dtype=float)[keep]
     hc_teob = np.asarray(hc_raw, dtype=float)[keep]
-    assert mismatch_white(hp_our - 1j * hc_our, hp_teob - 1j * hc_teob) < 1e-6
+    np.testing.assert_allclose(hp_our, hp_teob, rtol=1e-10, atol=1e-12)
+    np.testing.assert_allclose(hc_our, hc_teob, rtol=1e-10, atol=1e-12)
