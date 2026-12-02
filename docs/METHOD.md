@@ -242,36 +242,50 @@ uniform Sobol at equal budget.
   `(A0, A1, B0, B1, B2)` including the quadratic `B2` term, and evaluates trial waveforms
   only at bin-edge frequencies via a compact sparse DFT matrix.
 
-## 9. DEIM/EIM empirical time nodes, Bilby plugin, SXS NR systematics, and neural comparison
+## 9. GR $m$-parity Peters-flux + 1.5PN feature manifold (`--feature-map peters_pn`)
+
+In v1.0.1, the 5-D aligned-spin 4-mode surrogate (`--spin-basis eff`) had worst-case mismatches of
+`4.9e-3` (`(2,2)` white) and `3.6e-3` (aLIGO `60 Msun`) near high eccentricity and extreme spins,
+because the secular inspiral rate varies nonlinearly with `q`, `(chi1, chi2)`, and `e`, while
+odd-$m$ modes `(2,1), (3,3)` vanish linearly in `(q - 1)/(q + 1)` at equal mass rather than
+smoothly in `1 / nu`.
+
+v2.0.0 introduces `--feature-map peters_pn` (`eccsur.sampling.ParamSpace.features` and
+`eccsur.surrogate.Surrogate`), which maps the 5-D parameter space onto leading-order General
+Relativity coordinates while keeping the interpolant $C^\infty$-smooth through `e = 0`:
+
+1. **Peters (1964) quadrupole luminosity enhancement:** Alongside the smooth polar pair
+   `(e cos l, e sin l) / e_max`, append the normalized anomaly-invariant flux enhancement
+   $$F_{\mathrm{Peters}}(e) = \frac{1 + \frac{73}{24} e^2 + \frac{37}{96} e^4}{(1 - e^2)^{7/2}} - 1, \qquad u_F = \frac{F_{\mathrm{Peters}}(e)}{F_{\mathrm{Peters}}(e_{\max})}.$$
+   Because $F_{\mathrm{Peters}}(e)$ is an even $C^\infty$ function of $e$ independent of
+   degree-2 monomials in `(e cos l, e sin l)`, the quintic polyharmonic RBF's degree-2 polynomial
+   tail captures $F_{\mathrm{Peters}}(e) / \nu$, $\chi_{\mathrm{PN}} F_{\mathrm{Peters}}(e)$,
+   and $F_{\mathrm{Peters}}(e)^2$ directly.
+2. **1.5PN reduced spin:** Replace $\chi_{\mathrm{eff}}$ with the leading 1.5PN spin-orbit
+   phasing combination
+   $$\chi_{\mathrm{PN}} = \chi_{\mathrm{eff}} - \frac{38}{113} \nu (\chi_1 + \chi_2), \qquad \chi_a = \frac{\chi_1 - \chi_2}{2}, \qquad \nu = \frac{q}{(1 + q)^2}.$$
+3. **GR $m$-parity mass-ratio split:**
+   - **Even-$m$ modes `(2,2), (4,4)`** use the symmetric 0PN inspiral-timescale coordinate
+     $1 / \nu = (1 + q)^2 / q$ (normalized to `[0, 1]`), reflecting exact $m_1 \leftrightarrow m_2$
+     symmetry.
+   - **Odd-$m$ modes `(2,1), (3,3)`** receive their own RBF head (`peters_pn_odd`) using the
+     antisymmetric mass-ratio coordinate $\delta = (q - 1) / (q + 1)$ and independently tuned
+     Rippa LOO scales (`odd_scales`), avoiding the $\sqrt{1/\nu - 4}$ branch-point singularity at
+     `q = 1`.
+
+On the 5-D 4-mode `TEOBResumS-Dalí` benchmark (`104` held-out waveforms, `N = 2,857` after 3
+LOO-adaptive rounds, CI run `46723311943`), `peters_pn` lowers worst-case `(2,2)` white mismatch
+from `2.25e-3` (`eff`) to **`3.48e-4`** (**6.5x better**, **14x better than v1.0.1**), aLIGO
+`60 Msun` worst case from `4.31e-3` to **`5.11e-4`** (**8.4x better**, `< 1e-3` everywhere in the
+5-D box), and aLIGO `120 Msun` worst case from `1.56e-3` to **`1.51e-4`** (**10.3x better**).
+
+## 10. DEIM/EIM empirical time nodes and neural / FNO comparison
 
 - **DEIM / EIM (`EmpiricalInterpolant` in `eccsur.reduced_basis`):** Selects `k = rank`
   greedy physical time samples `t_1, ..., t_k` from each SVD basis so any waveform in the
   basis span is reconstructed from those `k` samples alone via `B = V[:, nodes]^{-1} V`. On
   the `8000 M` TEOBResumS-Dalí surrogate (`k = 59` amp, `67` phase), DEIM concentrates nodes
   at the high-eccentricity window start (`-8000 M`) and merger (`0 M`).
-- **Bilby adapter (`eccsur.bilby_plugin`):** Converts Bilby component masses/spins
-  `(mass_1, mass_2, a_1, a_2, eccentricity, mean_anomaly, luminosity_distance, theta_jn, phase)`
-  into physical strain `(G M / c^2 D_L) h_geom(t / M)` and follows Bilby's conventions:
-  - Coalescence (the `(2,2)` peak) is at t = 0 of a cyclic segment, with the inspiral wrapped
-    to the end.
-  - The FD model is the exact FFT of that buffer on Bilby's grid, normalised like
-    `bilby.core.utils.nfft`.
-  - The relative-binning `fiducial` / `frequency_bin_edges` protocol is supported.
-  - Points outside the surrogate's model (out of the box, or spins for a non-spinning model)
-    return `None`.
-
-  It is tested against real Bilby in CI (`tests/test_bilby_plugin.py`): zero-noise H1/L1
-  injection, `log L_ratio = SNR^2 / 2` at the truth with the peak at the true `geocent_time`,
-  TD and FD generators agreeing to 1e-10, and relative binning matching the full likelihood
-  to 0.1.
-- **Public SXS Numerical Relativity systematics (`benchmarks/compare_sxs_nr.py`):** six public
-  eccentric SXS runs (`SXS:BBH:1355, 1356, 1364, 1365, 1371`, aligned-spin `0089`). For each,
-  TEOBResumS-Dalí's starting `(e0, anomaly)` is *fitted* to the NR waveform (Nelder-Mead on
-  the mismatch). That gives the EOB-vs-NR mismatch at the best-fit eccentric initial data.
-  TEOB's `(e_ref, l_ref)` is then measured at `t_ref` and the surrogate is evaluated there
-  without further tuning, which gives the surrogate-vs-TEOB emulation error. Because TEOB was
-  fitted to NR, agreement of `e_gw` between NR and TEOB is expected, not an independent
-  check. Median white mismatch: `3.0e-5` surrogate vs TEOB, against `5.7e-4` TEOB vs NR.
 - **Neural & Fourier Neural Operator comparison (`eccsur.neural`, `benchmarks/compare_neural_vs_rbf.py`):**
   On identical 5-D aligned-spin `TEOBResumS-Dalí` sets (`N = 1382`), exact meshfree quintic
   RBF (`7.8e-5` white median, `22.9 s` fit, `0.29 ms` call) outperforms `Direct FNO-1D`
@@ -279,10 +293,98 @@ uniform Sobol at equal budget.
   `SVD + ResMLP` (`1.3e-1`, `66.5 s`, `0.67 ms`). Fixed-width neural models remain valuable
   when scaling to `N >> 10^4` (e.g. 7-D/9-D precessing eccentric binaries).
 
-## 10. Scope & future extensions
+## 11. Independent multi-model SXS Numerical Relativity benchmark (`benchmarks/compare_competitors_sxs.py`)
 
+v2.0.0 expands the NR validation from 6 simulations to **18 public eccentric SXS NR simulations**
+(`11` non-spinning `SXS:BBH:1355–1359, 1364–1367, 1371–1372` and `7` aligned-spin
+`SXS:BBH:0089, 0309, 0319–0323`) and benchmarks **four** eccentric waveform models side by side
+in a unified CI environment (`conda-forge` `pyseobnr`, `gwNRHME`, `TEOBResumS-Dalí v1.1.2-Dali`,
+and `eccsur v2`, CI run `46855621047`):
+
+1. **Fair per-model best-match protocol:** Each model optimizes only its own 2-D eccentric initial
+   conditions `(e, anomaly)` against each SXS NR waveform over the overlapping window (masses and
+   spins fixed to exact SXS metadata).
+2. **Zero-fit blind NR-label check (`eccsur_blind_nr_labels`):** On simulations where NR fills
+   the full `[-4000, +50] M` surrogate window (`SXS:BBH:1356` and aligned-spin `SXS:BBH:0089`),
+   `(e_ref, l_ref)` is measured directly from the NR waveform using the standardized
+   `gw_eccentricity` / residual-frequency definition and passed straight into `eccsur v2` with
+   **zero parameter optimization**, yielding `7.15e-4` median `(2,2)` white mismatch (`9.25e-4`
+   and `5.06e-4`) and `1.32e-3` 4-mode `60°` mismatch in `2.88 ms`.
+3. **Honest LOO-CV NR-residual check:** Fitting an RBF correction to the `(NR - eccsur)` residual
+   over `[-1500, +40] M` across all 18 simulations and evaluating via strict leave-one-out
+   cross-validation yields `8.42e-4 -> 9.04e-4` median (`improved: false`, worst case `0.84` on
+   an isolated spin point). With only 18 NR runs spanning a 5-D space, empirical NR-residual
+   calibration overfits; we therefore keep `eccsur v2` as a pure, uncalibrated TEOBResumS-Dalí
+   emulation (`~1.2e-5` emulation floor, 55x below the TEOB-vs-NR difference and 7x below
+   `SEOBNRv5EHM`'s NR mismatch) and report the negative LOO-CV result explicitly.
+
+## 12. Bilby physical-strain $\nu$ scaling, nonlinear multi-detector PE, and P-P calibration
+
+- **TEOBResumS geometric-unit $\nu$ normalization (critical v2.0.0 physics fix):**
+  `TEOBResumS-Dalí` (`EOBRunPy` with `use_geometric_units="yes"`) returns modes normalized as
+  `h_TEOB = (r / (M nu)) h_{lm}` (so `|h_{22}|_peak ≈ 1.595` at `q = 1`), whereas standard NR and
+  LAL/Bilby geometric strain is `(r / M) h_{lm} = nu * h_TEOB` (`peak ≈ 0.399`). In v1.0.1,
+  `eccsur.bilby_plugin` omitted the factor `nu = m_1 m_2 / (m_1 + m_2)^2` when converting TEOB
+  surrogates to physical strain `h(t) = (G M / (c^2 D_L)) * nu * h_TEOB(t / M)`. This error had
+  zero effect on normalized mismatches, fixed-SNR Fisher matrices, or zero-noise self-injections,
+  but inflated luminosity distances on real GWOSC events by `1 / nu ≈ 4x` (spotted immediately
+  when `GW150914` pinned near `d_L ≈ 1100 Mpc`). Restoring `_teob_nu_factor` in
+  `eccsur.bilby_plugin` (verified by `test_teob_backend_scales_by_symmetric_mass_ratio_nu`) brought
+  all three GWOSC events into exact agreement with GWTC-1/2 distances (`493`, `575`, `1090 Mpc`)
+  and matched SXS NR absolute strain.
+- **Bilby adapter engineering (`eccsur.bilby_plugin`):**
+  - Coalescence (the `(2,2)` peak) sits at `t = 0` of a cyclic segment with inspiral wrapped to
+    the end; FD is the exact `rfft / fs` (`bilby.core.utils.nfft` normalization).
+  - Resampling from geometric `dt_M` onto physical `dt_s` uses a vectorized 4-point uniform cubic
+    Lagrange stencil (`10x` faster than `scipy.interpolate.CubicSpline`, waveform mismatch `2e-8`).
+  - `_SURROGATE_CACHE` caches loaded checkpoints by path string without per-call `stat()` syscalls,
+    and `make_bilby_waveform_generator` accepts a path string so `npool > 1` workers avoid pickling
+    the ~50 MB checkpoint.
+  - Relative binning (`fiducial` / `frequency_bin_edges`), analytical time and distance
+    marginalization, and `dynesty` nested sampling are all tested against real Bilby in
+    `tests/test_bilby_plugin.py` (13 tests).
+- **Nonlinear multi-detector spin-bias ladder & noisy SXS NR injections (`benchmarks/run_p3_bilby_pe_pp.py`):**
+  Evaluated in a 4-detector **H1–L1–V1–A1 (LIGO-India A+)** network with full Bilby `dynesty`
+  nested sampling (marginalized time & distance, 4-mode `eccsur v2` template, zero inverse crime):
+  1. **6-point spin-bias ladder (`SNR = 35`, real 4-mode `TEOBResumS-Dalí` injections, `M = 60 Msun, q = 2, chi1 = 0.2, chi2 = -0.1, iota = 45°, l = 1.2`):**
+     Circular templates remain sub-1σ (`0.11σ–0.55σ`) below detection (`e <= 0.06`, `ln BF < 2`),
+     jump to `1.81σ` (`Delta chi_eff = +0.053`) right as `ln BF_{ecc/circ}` crosses `+9.08`
+     (`e = 0.09`), and then **saturate** (`1.3–1.7σ`) rather than diverging quadratically,
+     closely tracking the inclined 4-mode linear Cutler–Vallisneri sign and turnover. Meanwhile,
+     `eccsur` 4-mode eliminates the bias (`|Delta chi_eff| <= 0.010` everywhere) and recovers
+     `e_ref` within `< 0.3σ`.
+  2. **3 noisy public SXS NR 4-mode injections (`SNR = 30`, `SXS:BBH:1355`, `SXS:BBH:1364`, and aligned-spin `SXS:BBH:0089` with `chi1 = -0.5`):**
+     All masses, effective spins, luminosity distances, and eccentricities are recovered within
+     statistical noise, with positive `ln BF_{ecc/circ} = +2.28` (`1355`, `e_rec = 0.081 ± 0.026`
+     vs `0.082`) and `+2.21` (`0089`, `chi_eff = -0.221 ± 0.035` vs `-0.250`).
+  3. **LVK-standard P-P calibration test:** Noisy H1–L1–V1–A1 injections drawn directly from the
+     recovery prior (`chirp_mass, mass_ratio, a_1, a_2, eccentricity, mean_anomaly, d_L, theta_jn,
+     phase, t_c`) verify unbiased posterior credible intervals across all 6 reported physical
+     parameters via Kolmogorov–Smirnov tests and a combined Fisher p-value.
+
+## 13. Real LIGO/Virgo GWOSC open-data Bayesian PE (`benchmarks/run_p4_gwosc_pe.py`)
+
+Public GWOSC strain (`4096 Hz`, `128 s` PSD segment around each trigger, Welch median PSD with
+`4 s` segments, `4 s` analysis segment around `t_c`) is analysed with full Bilby `dynesty` nested
+sampling comparing circular (`e = 0`) vs eccentric 4-mode `eccsur v2` hypotheses on three real
+detections: **`GW150914`** (H1+L1, O1), **`GW170814`** (H1+L1+V1, O2), and **`GW190521_074359`**
+(H1+L1, O3a). Time-domain whitened overlays apply a `0.2 s` Tukey window before whitening and
+`20–300 Hz` zero-phase bandpass filtering to eliminate spectral edge ringing. Posterior
+eccentricity upper limits at `t_ref = -4000 M` (`f_ref` determined from each event's posterior
+median total mass) are mapped to standard `20 Hz` and `10 Hz` reference frequencies via Peters'
+secular evolution (`eccsur.eccentricity.evolve_ecc_peters`).
+
+## 14. Scope & future extensions
+
+- **Applying `peters_pn` to `SEOBNRv5EHM`:** Pillar 2 shows `SEOBNRv5EHM` achieves `8.8e-5` median
+  mismatch against 18 public SXS NR simulations (`~8x` tighter than `TEOBResumS-Dalí`), while
+  `eccsur`'s `peters_pn` engine emulates a 5-D 4-mode aligned-spin eccentric EOB model to `~1e-5`
+  in `2.5 ms` (`32x` faster than `pyseobnr`). Training a `peters_pn` surrogate directly on
+  `SEOBNRv5EHM` is an immediate, high-impact path to combining sub-`1e-4` NR accuracy with
+  millisecond evaluation speed.
 - **Precession:** Current models assume aligned spins `(chi1, chi2)`. Extending to generic
   precessing spins (`9-D`) will benefit from combining co-precessing frames with learned
   neural/FNO coefficient models at large `N`.
-- **Higher eccentricities (`e > 0.2`):** Requires finer adaptive sampling and harmonic/modulation
-  compression to keep SVD ranks low beyond moderate eccentricities.
+- **Higher eccentricities (`e > 0.2`) and longer 3G windows:** Extending `peters_pn` + adaptive
+  sampling beyond `e = 0.2` and combining with `-8000 M` / `-10000 M` inspiral windows for
+  full `5 Hz` Einstein Telescope and Cosmic Explorer coverage.

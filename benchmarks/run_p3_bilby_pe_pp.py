@@ -468,7 +468,9 @@ def _worker_spin_bias_point(task: dict) -> dict:
 
 def _worker_sxs_nr_injection(task: dict) -> dict:
     """Inject a REAL public SXS Numerical Relativity 4-mode waveform into coloured Gaussian noise."""
+    import sys
     import bilby
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
     from compare_competitors_sxs import _load_sxs_modes, _resample_modes_dict, _try_measure_nr_ecc
 
     sur_path = task["sur_path"]
@@ -483,20 +485,29 @@ def _worker_sxs_nr_injection(task: dict) -> dict:
     q = float(np.clip(nr["q"], 1.0, 3.0))
     chi1 = float(np.clip(nr["chi1"], -0.5, 0.5))
     chi2 = float(np.clip(nr["chi2"], -0.5, 0.5))
-    m_tot = 60.0
-    m1 = m_tot * q / (1.0 + q)
-    m2 = m_tot / (1.0 + q)
-    chi_eff_true = (m1 * chi1 + m2 * chi2) / m_tot
-
+    # Choose detector-frame total mass so the SXS NR simulation cleanly fills the entire f >= 20 Hz band!
     t_lo = max(float(sur.t[0]), float(nr["t_start"]) + 10.0)
     t_hi = min(float(sur.t[-1]), float(nr["t_end"]) - 5.0, 50.0)
     t_nr_grid = sur.t[(sur.t >= np.ceil(t_lo) - 1e-9) & (sur.t <= np.floor(t_hi) + 1e-9)]
     nr_modes = _resample_modes_dict(nr["t"], nr["modes"], t_nr_grid)
+    # Estimate starting GW frequency in geometric units M*f_start from NR phase22.
+    ph_nr = -np.unwrap(np.angle(nr_modes[(2, 2)]))
+    mf_start = float(np.median(np.gradient(ph_nr[:30], t_nr_grid[:30])) / (2.0 * np.pi))
+    m_min_inband = float(np.ceil(max(60.0, (mf_start / (f_low * MTSUN_SI)) * 1.08)))
+    m_tot = min(90.0, m_min_inband)
+    m1 = m_tot * q / (1.0 + q)
+    m2 = m_tot / (1.0 + q)
+    chi_eff_true = (m1 * chi1 + m2 * chi2) / m_tot
 
-    # Measure NR eccentricity directly for reference reporting.
-    circ_t = teob_dali(q=q, ecc=0.0, anomaly=0.0, chi1=chi1, chi2=chi2, f0=0.0035)
+    # Measure NR eccentricity directly for reference reporting (use TEOB if present, else circular surrogate).
+    try:
+        circ_t = teob_dali(q=q, ecc=0.0, anomaly=0.0, chi1=chi1, chi2=chi2, f0=0.0035)
+        ct_arr, cp_arr = circ_t.t - circ_t.t_ref, circ_t.phase
+    except Exception:
+        w_circ = sur(q=q, chi1=chi1, chi2=chi2, ecc=0.0, anomaly=0.0)
+        ct_arr, cp_arr = w_circ.t, w_circ.phase
     t_meas = float(t_nr_grid[0] + 0.15 * (0.0 - t_nr_grid[0]))
-    e_nr_m, l_nr_m, _ = _try_measure_nr_ecc(nr["t"], nr["phase22"], t_meas, circ_t.t - circ_t.t_ref, circ_t.phase)
+    e_nr_m, l_nr_m, _ = _try_measure_nr_ecc(nr["t"], nr["phase22"], t_meas, ct_arr, cp_arr)
 
     # Locate fiducial (e_ref, l_ref) for Bilby relative binning via fast surrogate scan (purely fiducial!).
     from eccsur.metrics import mismatch_white
@@ -619,7 +630,10 @@ def _worker_pp_trial(task: dict) -> dict:
 
     ifos, _ = _configure_aplus_network(bilby, duration, fs, start_time, f_low=f_low, noise_seed=9000 + idx)
     wfg_inj = make_bilby_waveform_generator(sur_path, duration=duration, sampling_frequency=fs, minimum_frequency=f_low)
-    ifos.inject_signal(waveform_generator=wfg_inj, parameters=truth, raise_error=False)
+    wfg_inj.parameter_conversion = _wfg_conversion
+    pols_inj = wfg_inj.frequency_domain_strain(truth)
+    for ifo in ifos:
+        ifo.inject_signal_from_waveform_polarizations(parameters=truth, injection_polarizations=pols_inj)
     snr_net = float(np.sqrt(sum(ifo.meta_data["optimal_SNR"] ** 2 for ifo in ifos)))
 
     t0 = time.perf_counter()
@@ -804,7 +818,7 @@ def main() -> None:
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     t_wall = time.perf_counter()
-    if args.mode in ("all", "ladder_nr", "ladder_point", "nr_case"):
+    if args.mode in ("all", "ladder_nr", "ladder_point"):
         check_eccentric_support(0.004)
 
     sur_path = str(Path(args.model).resolve())
@@ -849,27 +863,26 @@ def main() -> None:
     if args.mode == "pp_shard":
         indices = [i for i in range(args.n_pp) if i % args.n_shards == args.shard]
         print(f"=== [3C] P-P shard {args.shard}/{args.n_shards} (indices={indices}, jobs={args.jobs}) ===", flush=True)
-        with tempfile.TemporaryDirectory() as cache_dir:
-            print("  Precomputing shared distance-marginalization lookup table once...", flush=True)
-            t_dl = time.perf_counter()
-            dl_cache = _precompute_pp_dl_lookup(sur_path, f"{cache_dir}/pp_shared_dl.npz")
-            print(f"  Lookup table ready in {time.perf_counter() - t_dl:.1f} s.", flush=True)
-            tasks_c = [{"idx": i, "sur_path": sur_path, "nlive": args.nlive_pp, "dl_cache": dl_cache} for i in indices]
-            pp_trials = []
-            with ProcessPoolExecutor(max_workers=min(args.jobs, len(tasks_c))) as ex:
-                futs = [ex.submit(_worker_pp_trial, tk) for tk in tasks_c]
-                for fut in as_completed(futs):
-                    tr = fut.result()
-                    pp_trials.append(tr)
-                    print(
-                        f"  P-P shard {args.shard}: {len(pp_trials)}/{len(indices)} done "
-                        f"(idx={tr['idx']}, SNR={tr['snr']:.1f}, {tr['elapsed_seconds']:.0f}s, wall={time.perf_counter()-t_wall:.0f}s)",
-                        flush=True,
-                    )
-                    # Incremental save after EVERY trial!
-                    (out / f"p3c_pp_shard_{args.shard}.json").write_text(
-                        json.dumps({"shard": args.shard, "trials": sorted(pp_trials, key=lambda x: x["idx"])}, indent=2)
-                    )
+        print("  Precomputing/loading shared distance-marginalization lookup table once...", flush=True)
+        t_dl = time.perf_counter()
+        dl_cache = _precompute_pp_dl_lookup(sur_path, str(out / "pp_shared_dl.npz"))
+        print(f"  Lookup table ready in {time.perf_counter() - t_dl:.1f} s.", flush=True)
+        tasks_c = [{"idx": i, "sur_path": sur_path, "nlive": args.nlive_pp, "dl_cache": dl_cache} for i in indices]
+        pp_trials = []
+        with ProcessPoolExecutor(max_workers=min(args.jobs, len(tasks_c))) as ex:
+            futs = [ex.submit(_worker_pp_trial, tk) for tk in tasks_c]
+            for fut in as_completed(futs):
+                tr = fut.result()
+                pp_trials.append(tr)
+                print(
+                    f"  P-P shard {args.shard}: {len(pp_trials)}/{len(indices)} done "
+                    f"(idx={tr['idx']}, SNR={tr['snr']:.1f}, {tr['elapsed_seconds']:.0f}s, wall={time.perf_counter()-t_wall:.0f}s)",
+                    flush=True,
+                )
+                # Incremental save after EVERY trial!
+                (out / f"p3c_pp_shard_{args.shard}.json").write_text(
+                    json.dumps({"shard": args.shard, "trials": sorted(pp_trials, key=lambda x: x["idx"])}, indent=2)
+                )
         print(f"=== P-P shard {args.shard} complete in {time.perf_counter() - t_wall:.1f} s ===", flush=True)
         return
 

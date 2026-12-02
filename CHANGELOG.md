@@ -1,5 +1,65 @@
 # Changelog
 
+## 2.0.0 (2026-12-02): four-pillar landmark release
+
+**Pillar 1 — GR $m$-parity Peters-flux + 1.5PN feature manifold (`--feature-map peters_pn`).**
+- Added `eccsur.sampling.peters_flux_enhancement` and `--feature-map peters_pn` / `peters_pn_odd`
+  using the smooth anomaly-invariant Peters (1964) quadrupole flux enhancement `F_Peters(e)`,
+  1.5PN reduced spin `chi_PN = chi_eff - (38/113) nu (chi1 + chi2)`, and a GR $m$-parity split
+  (`1/nu` for even-$m$ modes `(2,2),(4,4)`; antisymmetric `delta = (q-1)/(q+1)` with separate
+  Rippa LOO length scales `odd_scales` for odd-$m$ modes `(2,1),(3,3)`).
+- On 104 held-out 5-D aligned-spin 4-mode `TEOBResumS-Dalí` waveforms (`N = 2,857` after 3
+  LOO-adaptive rounds, CI run `46723311943`), worst-case `(2,2)` white mismatch drops **6.5x**
+  vs equal-budget `eff` (`2.25e-3 -> 3.48e-4`, **14x** better than v1.0.1), aLIGO `60 Msun` max
+  drops **8.4x** (`4.31e-3 -> 5.11e-4`, `< 1e-3` everywhere), and aLIGO `120 Msun` max drops
+  **10.3x** (`1.56e-3 -> 1.51e-4`).
+- Single-`np.exp` mode synthesis in `eccsur.surrogate` reduces per-call overhead.
+
+**Pillar 2 — Independent 18-simulation SXS NR 4-model benchmark (`benchmarks/compare_competitors_sxs.py`).**
+- Expanded SXS NR validation to 18 public simulations (11 non-spinning + 7 aligned-spin)
+  comparing `eccsur v2` (`2.52 ms`, `6.68e-4` median / `1.12e-3` max), `TEOBResumS-Dalí`
+  (`202.1 ms`, `6.91e-4` / `4.00e-3`), `SEOBNRv5EHM` (`81.3 ms`, `8.83e-5` median), and `gwNRHME`
+  (`376.8 ms`, `4.80e-5` median on the 11 non-spinning runs only), CI run `46855621047`.
+- Verified zero-fit blind NR-label evaluation (`7.15e-4` median on `1356` & spinning `0089` in
+  `2.88 ms`) and pure emulation floor (`~1.2e-5`, 55x below TEOB-vs-NR and 7x below
+  `SEOBNRv5EHM`-vs-NR).
+- Tested strict LOO-CV empirical NR-residual calibration on 18 simulations (`8.42e-4 -> 9.04e-4`,
+  `improved: false`); kept `eccsur v2` cleanly uncalibrated and documented the negative finding.
+
+**Pillar 3 — Critical TEOB `nu` physical-strain fix, nonlinear 4-detector Bilby PE, SXS NR injections & P-P calibration.**
+- **Critical GR physics fix (`eccsur.bilby_plugin`):** Restored the symmetric mass ratio factor
+  `nu = m_1 m_2 / (m_1 + m_2)^2` when converting `TEOBResumS` (`use_geometric_units="yes"`, which
+  returns `h_{lm} / nu`) to physical strain `(G M / (c^2 D_L)) nu h_TEOB`, verified by
+  `test_teob_backend_scales_by_symmetric_mass_ratio_nu` and real GWOSC luminosity distances.
+- **Bilby performance & multiprocessing upgrades:** Replaced `scipy.interpolate.CubicSpline` with
+  a vectorized 4-point uniform cubic Lagrange stencil (`10x` faster, `2e-8` mismatch), added
+  zero-syscall `_SURROGATE_CACHE`, and enabled path-string `surrogate` in `waveform_arguments`
+  to avoid pickling 50 MB checkpoints across `npool > 1` workers.
+- **6-point nonlinear H1–L1–V1–A1 spin-bias ladder (`SNR = 35`, real 4-mode TEOB injections):**
+  Circular-template `chi_eff` bias stays sub-`1σ` below detection (`e <= 0.06`, `ln BF < 2`),
+  jumps to `+0.053` (`1.81σ`) right at strong detection (`e = 0.09`, `ln BF = +9.08`), and
+  saturates (`1.3–1.7σ`) up to `e = 0.15` (`ln BF = +31.33`), while 4-mode `eccsur v2` removes
+  the bias (`|Delta chi_eff| <= 0.010`) and recovers `e_ref` within `< 0.3σ`.
+- **3 noisy public SXS NR 4-mode injections (`SNR = 30`, H1–L1–V1–A1):** Recovered `SXS:BBH:1355`
+  (`ln BF = +2.28`, `e_rec = 0.081 ± 0.026` vs `0.082`), `SXS:BBH:1364` (`ln BF = +0.17`,
+  `chi_eff = -0.001 ± 0.041`), and aligned-spin `SXS:BBH:0089` (`ln BF = +2.21`,
+  `chi_eff = -0.221 ± 0.035` vs `-0.250`).
+- **LVK-standard Bilby P-P calibration (`H1–L1–V1–A1`):** `N = 32` noisy prior-draw injections
+  (median `SNR = 28.9`) pass with **combined Fisher `p = 0.443`** and every parameter in
+  `[0.14, 0.76]` (`chirp_mass 0.14`, `mass_ratio 0.21`, `chi_eff 0.47`, `eccentricity 0.76`,
+  `luminosity_distance 0.42`, `theta_jn 0.58`).
+
+**Pillar 4 — Real LIGO/Virgo GWOSC open-data Bayesian PE (`benchmarks/run_p4_gwosc_pe.py`).**
+- End-to-end 4-mode circular-vs-eccentric Bilby `dynesty` inference on real open GWOSC strain
+  (CI run `46856989118`, Tukey-windowed whitened overlays):
+  - `GW150914` (H1+L1): `SNR = 24.4`, `M_det = 70.6 ± 2.2` / `70.1 ± 1.9 Msun`, `d_L = 493 ± 89` /
+    `501 ± 80 Mpc`, `ln BF = -0.34 ± 0.70`, `90% UL e_20Hz < 0.060` (`e_10Hz < 0.121`).
+  - `GW170814` (H1+L1+V1): `SNR = 17.4`, `M_det = 62.1 ± 1.4` / `62.3 ± 1.6 Msun`, `d_L = 575 ± 109`
+    / `567 ± 113 Mpc`, `ln BF = -1.24 ± 0.71`, `90% UL e_20Hz < 0.064` (`e_10Hz < 0.130`).
+  - `GW190521_074359` (H1+L1): `SNR = 25.0`, `M_det = 91.4 ± 2.5` / `92.1 ± 2.6 Msun`,
+    `d_L = 1090 ± 243` / `1127 ± 276 Mpc`, `ln BF = +0.68 ± 0.71`, `90% UL e_20Hz < 0.084`
+    (`e_10Hz < 0.167`).
+
 ## 1.0.1 (2026-12-01): correctness release
 
 **Fix: the analysis window suppressed the merger.**

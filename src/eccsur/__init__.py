@@ -45,7 +45,7 @@ from .sampling import ParamSpace, peters_flux_enhancement
 from .surrogate import Surrogate
 from .validate import validate
 
-__version__ = "1.0.1"
+__version__ = "2.0.0"
 
 __all__ = [
     "DEFAULT_MODES", "DETECTORS", "EmpiricalInterpolant", "FNOSurrogate", "FisherResult",

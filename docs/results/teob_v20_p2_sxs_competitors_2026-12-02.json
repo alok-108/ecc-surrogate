@@ -1,0 +1,994 @@
+{
+  "n_cases": 18,
+  "n_nonspinning": 11,
+  "n_aligned_spin": 7,
+  "surrogate_feature_map": "peters_pn",
+  "surrogate_n_train": 2857,
+  "summary": {
+    "eccsur": {
+      "n_cases": 18,
+      "runtime_ms_median": 2.5235882499714535,
+      "mm22_white_median": 0.0006681670249585325,
+      "mm22_white_max": 0.0011236252416642056,
+      "mm22_aligo60_median": 0.0008336610459264149,
+      "mm_pol60_white_median": 0.0018054557337399135,
+      "mm_pol60_aligo60_median": 0.007375431763450069
+    },
+    "teob_dali": {
+      "n_cases": 18,
+      "runtime_ms_median": 202.1250290000154,
+      "mm22_white_median": 0.0006910414485555849,
+      "mm22_white_max": 0.003997016451507962,
+      "mm22_aligo60_median": 0.0009162372344767022,
+      "mm_pol60_white_median": 0.0017674964277496485,
+      "mm_pol60_aligo60_median": 0.007252692166742791
+    },
+    "seobnrv5ehm": {
+      "n_cases": 18,
+      "runtime_ms_median": 81.27355674999137,
+      "mm22_white_median": 8.831442301265868e-05,
+      "mm22_white_max": 0.07953963144752285,
+      "mm22_aligo60_median": 0.000161347924761579,
+      "mm_pol60_white_median": 0.00010577572752068498,
+      "mm_pol60_aligo60_median": 0.0003517576799904609
+    },
+    "gwnrhme": {
+      "n_cases": 11,
+      "runtime_ms_median": 376.7955199999733,
+      "mm22_white_median": 4.8043154393107024e-05,
+      "mm22_white_max": 0.10499967449703118,
+      "mm22_aligo60_median": 8.18062776576367e-05,
+      "mm_pol60_white_median": 0.015969868012397304,
+      "mm_pol60_aligo60_median": 0.02042675392453619
+    },
+    "eccsur_blind_nr_labels": {
+      "n_cases": 2,
+      "runtime_ms_median": 2.883482500010359,
+      "mm22_white_median": 0.0007153375324217559,
+      "mm22_white_max": 0.0009247909083863748,
+      "mm22_aligo60_median": 0.0010673371262224784,
+      "mm_pol60_white_median": 0.0013177222911231468,
+      "mm_pol60_aligo60_median": 0.006124908754225444
+    }
+  },
+  "loo_nr_residual_cv": {
+    "n_usable": 18,
+    "window_M": [
+      -1500.0,
+      40.0
+    ],
+    "loo_median_before": 0.0008419546112030107,
+    "loo_median_after": 0.0009041839943746965,
+    "loo_max_before": 0.0013482179614159318,
+    "loo_max_after": 0.8385491310522073,
+    "improved": false
+  },
+  "total_wall_seconds": 610.294032238,
+  "rows": [
+    {
+      "id": "SXS:BBH:1355",
+      "q": 1.000000027788304,
+      "chi1": -1.426108554726049e-05,
+      "chi2": -1.4235453553416446e-05,
+      "is_nonspinning": true,
+      "window_M": [
+        -2028.0,
+        50.0
+      ],
+      "e_nr_at_tmeas": 0.009790169852154196,
+      "ecc_tool": "eccsur",
+      "sur_vs_teob_emulation_white": 2.9674218993358537e-05,
+      "sur_vs_teob_emulation_aligo60": 2.4694429778593374e-05,
+      "eccsur_blind_nr_labels": null,
+      "eccsur": {
+        "e_ref_opt": 0.08862533054160687,
+        "l_ref_opt": 2.0816564564128877,
+        "runtime_ms": 2.214645000009341,
+        "mm22_white": 0.0007300453945494612,
+        "mm22_aligo60": 0.0017212467808531695,
+        "mm_pol60_white": 0.001973317600426072,
+        "mm_pol60_aligo60": 0.005589578929385386,
+        "n_modes_compared": 4
+      },
+      "teob_dali": {
+        "e0_opt": 0.12454914191621505,
+        "runtime_ms": 202.12374600001226,
+        "mm22_white": 0.0006407109650037324,
+        "mm22_aligo60": 0.0014179014906048337,
+        "mm_pol60_white": 0.0018919265493421156,
+        "mm_pol60_aligo60": 0.006314644641393086,
+        "n_modes_compared": 4
+      },
+      "seobnrv5ehm": {
+        "e0_opt": 0.0584490013122559,
+        "omega_start": 0.018812578443056508,
+        "runtime_ms": 77.72256999999172,
+        "mm22_white": 0.004039082813331207,
+        "mm22_aligo60": 0.001019079222874364,
+        "mm_pol60_white": 0.004035727280684243,
+        "mm_pol60_aligo60": 0.0017157455941299027,
+        "n_modes_compared": 4
+      },
+      "gwnrhme": {
+        "runtime_ms": 373.1385710000268,
+        "mm22_white": 0.004060812954140736,
+        "mm22_aligo60": 0.0010221602334592461,
+        "mm_pol60_white": 0.005020720360861763,
+        "mm_pol60_aligo60": 0.002611724647367919,
+        "n_modes_compared": 4
+      }
+    },
+    {
+      "id": "SXS:BBH:1356",
+      "q": 1.0000000228162305,
+      "chi1": 2.570873033552733e-06,
+      "chi2": 2.5682049130990166e-06,
+      "is_nonspinning": true,
+      "window_M": [
+        -4000.0,
+        50.0
+      ],
+      "e_nr_at_tmeas": 0.1097728727080729,
+      "ecc_tool": "eccsur",
+      "sur_vs_teob_emulation_white": 1.0505907184432672e-05,
+      "sur_vs_teob_emulation_aligo60": 1.065751908280177e-05,
+      "eccsur_blind_nr_labels": {
+        "e_nr_at_tref": 0.1164827645357499,
+        "l_nr_at_tref": 5.3759694734936145,
+        "ecc_tool": "eccsur",
+        "runtime_ms": 2.792235000015353,
+        "mm22_white": 0.0009247909083863748,
+        "mm22_aligo60": 0.0018093960187580693,
+        "mm_pol60_white": 0.0013898872308154564,
+        "mm_pol60_aligo60": 0.0027285280418082314,
+        "n_modes_compared": 4
+      },
+      "eccsur": {
+        "e_ref_opt": 0.11389518039989288,
+        "l_ref_opt": 5.33707118920608,
+        "runtime_ms": 2.5456854999958978,
+        "mm22_white": 0.0007105914007958791,
+        "mm22_aligo60": 0.0016765847978719162,
+        "mm_pol60_white": 0.0011632816092617126,
+        "mm_pol60_aligo60": 0.002851717718017288,
+        "n_modes_compared": 4
+      },
+      "teob_dali": {
+        "e0_opt": 0.16014446085246414,
+        "runtime_ms": 202.26378299997805,
+        "mm22_white": 0.000638752411251331,
+        "mm22_aligo60": 0.0014901713795869576,
+        "mm_pol60_white": 0.0008402007518381049,
+        "mm_pol60_aligo60": 0.001961329486450003,
+        "n_modes_compared": 4
+      },
+      "seobnrv5ehm": {
+        "e0_opt": 0.12581146435571067,
+        "omega_start": 0.0148451195944034,
+        "runtime_ms": 105.91336600001,
+        "mm22_white": 3.989679483862307e-05,
+        "mm22_aligo60": 4.940791447549664e-05,
+        "mm_pol60_white": 4.394715462252563e-05,
+        "mm_pol60_aligo60": 7.430814182440848e-05,
+        "n_modes_compared": 4
+      },
+      "gwnrhme": {
+        "runtime_ms": 641.9121789999735,
+        "mm22_white": 4.060159096497262e-05,
+        "mm22_aligo60": 4.658666836310221e-05,
+        "mm_pol60_white": 0.0009452333587812722,
+        "mm_pol60_aligo60": 0.003687759997928919,
+        "n_modes_compared": 4
+      }
+    },
+    {
+      "id": "SXS:BBH:1357",
+      "q": 1.0000000599136367,
+      "chi1": -1.8766985680155606e-05,
+      "chi2": -1.8752521697644458e-05,
+      "is_nonspinning": true,
+      "window_M": [
+        -2044.0,
+        50.0
+      ],
+      "e_nr_at_tmeas": 0.13031536411732247,
+      "ecc_tool": "eccsur",
+      "sur_vs_teob_emulation_white": 9.90070798345677e-07,
+      "sur_vs_teob_emulation_aligo60": 7.083414351738426e-07,
+      "eccsur_blind_nr_labels": null,
+      "eccsur": {
+        "e_ref_opt": 0.15858793705516644,
+        "l_ref_opt": 5.260925178704598,
+        "runtime_ms": 2.5364110000225537,
+        "mm22_white": 0.0004532187199043358,
+        "mm22_aligo60": 0.0004765160712122407,
+        "mm_pol60_white": 0.0011463479760124295,
+        "mm_pol60_aligo60": 0.005100173522370244,
+        "n_modes_compared": 4
+      },
+      "teob_dali": {
+        "e0_opt": 0.21427380220705045,
+        "runtime_ms": 194.39654600000722,
+        "mm22_white": 0.0004600032207396909,
+        "mm22_aligo60": 0.00048260451940096427,
+        "mm_pol60_white": 0.0010785540466893284,
+        "mm_pol60_aligo60": 0.00479242916663658,
+        "n_modes_compared": 4
+      },
+      "seobnrv5ehm": {
+        "e0_opt": 0.13438771924598883,
+        "omega_start": 0.01899755888859403,
+        "runtime_ms": 82.02761999999097,
+        "mm22_white": 0.00034351132363308334,
+        "mm22_aligo60": 0.0001467831326844582,
+        "mm_pol60_white": 0.00034284947327933857,
+        "mm_pol60_aligo60": 0.00030076419939562005,
+        "n_modes_compared": 4
+      },
+      "gwnrhme": {
+        "runtime_ms": 360.1525789999869,
+        "mm22_white": 0.00035193798821431255,
+        "mm22_aligo60": 0.00015546510980357642,
+        "mm_pol60_white": 0.0015314670677351039,
+        "mm_pol60_aligo60": 0.004137885251522921,
+        "n_modes_compared": 4
+      }
+    },
+    {
+      "id": "SXS:BBH:1358",
+      "q": 1.0000002068988294,
+      "chi1": -2.9875740358674196e-05,
+      "chi2": -2.9683030530891248e-05,
+      "is_nonspinning": true,
+      "window_M": [
+        -1945.0,
+        50.0
+      ],
+      "e_nr_at_tmeas": 0.04162137670441257,
+      "ecc_tool": "eccsur",
+      "sur_vs_teob_emulation_white": 2.618627584216604e-06,
+      "sur_vs_teob_emulation_aligo60": 1.8023784529308529e-06,
+      "eccsur_blind_nr_labels": null,
+      "eccsur": {
+        "e_ref_opt": 0.16145075197653608,
+        "l_ref_opt": 2.141234924474462,
+        "runtime_ms": 2.531288999989556,
+        "mm22_white": 0.0007047267853442785,
+        "mm22_aligo60": 0.00042607993691090584,
+        "mm_pol60_white": 0.0019521802122643983,
+        "mm_pol60_aligo60": 0.01344505412869601,
+        "n_modes_compared": 4
+      },
+      "teob_dali": {
+        "e0_opt": 0.21632910764027824,
+        "runtime_ms": 194.5620005000137,
+        "mm22_white": 0.0009055785361093971,
+        "mm22_aligo60": 0.0003595644079260607,
+        "mm_pol60_white": 0.0021210048443834895,
+        "mm_pol60_aligo60": 0.010793378012028065,
+        "n_modes_compared": 4
+      },
+      "seobnrv5ehm": {
+        "e0_opt": 0.04318413801389627,
+        "omega_start": 0.021980270296245975,
+        "runtime_ms": 68.93005500000982,
+        "mm22_white": 0.07953963144752285,
+        "mm22_aligo60": 0.02768528002903403,
+        "mm_pol60_white": 0.08193366744810515,
+        "mm_pol60_aligo60": 0.0326676539582641,
+        "n_modes_compared": 4
+      },
+      "gwnrhme": {
+        "runtime_ms": 266.00474999997914,
+        "mm22_white": 0.10499967449703118,
+        "mm22_aligo60": 0.021020552069448528,
+        "mm_pol60_white": 0.7363360621444608,
+        "mm_pol60_aligo60": 0.6957013833625034,
+        "n_modes_compared": 4
+      }
+    },
+    {
+      "id": "SXS:BBH:1359",
+      "q": 1.000000008164707,
+      "chi1": -1.4810599368674193e-05,
+      "chi2": -1.4803027606310755e-05,
+      "is_nonspinning": true,
+      "window_M": [
+        -1700.0,
+        50.0
+      ],
+      "e_nr_at_tmeas": NaN,
+      "ecc_tool": "failed",
+      "sur_vs_teob_emulation_white": 7.536953325892881e-07,
+      "sur_vs_teob_emulation_aligo60": 3.448288233842689e-07,
+      "eccsur_blind_nr_labels": null,
+      "eccsur": {
+        "e_ref_opt": 0.17224349825937774,
+        "l_ref_opt": 0.5700567740644131,
+        "runtime_ms": 2.2237389999872903,
+        "mm22_white": 0.0010916037613432072,
+        "mm22_aligo60": 0.0009239418626959539,
+        "mm_pol60_white": 0.002466193925569904,
+        "mm_pol60_aligo60": 0.006675861361494562,
+        "n_modes_compared": 4
+      },
+      "teob_dali": {
+        "e0_opt": 0.23188113920278683,
+        "runtime_ms": 191.08567300000345,
+        "mm22_white": 0.0010816754930467187,
+        "mm22_aligo60": 0.0009408778648440919,
+        "mm_pol60_white": 0.002472157340136172,
+        "mm_pol60_aligo60": 0.006372378961971625,
+        "n_modes_compared": 4
+      },
+      "seobnrv5ehm": {
+        "e0_opt": 0.14678614000659293,
+        "omega_start": 0.018143426553876907,
+        "runtime_ms": 85.90925199996491,
+        "mm22_white": 0.00013731496907676277,
+        "mm22_aligo60": 5.082525999589027e-05,
+        "mm_pol60_white": 0.0001426447306179801,
+        "mm_pol60_aligo60": 0.00010345027084490699,
+        "n_modes_compared": 4
+      },
+      "gwnrhme": {
+        "runtime_ms": 394.24817500002973,
+        "mm22_white": 0.0001373026449255077,
+        "mm22_aligo60": 5.0479808675341076e-05,
+        "mm_pol60_white": 0.0015111517759501814,
+        "mm_pol60_aligo60": 0.005157496662341776,
+        "n_modes_compared": 4
+      }
+    },
+    {
+      "id": "SXS:BBH:1364",
+      "q": 1.9998492487407231,
+      "chi1": 9.162703844696418e-05,
+      "chi2": -0.00012637981319927423,
+      "is_nonspinning": true,
+      "window_M": [
+        -2475.0,
+        50.0
+      ],
+      "e_nr_at_tmeas": 0.0666982665848651,
+      "ecc_tool": "eccsur",
+      "sur_vs_teob_emulation_white": 2.1455015575377878e-05,
+      "sur_vs_teob_emulation_aligo60": 1.9272042084406138e-05,
+      "eccsur_blind_nr_labels": null,
+      "eccsur": {
+        "e_ref_opt": 0.0680501815029678,
+        "l_ref_opt": 3.3354765637970507,
+        "runtime_ms": 2.1932335000087733,
+        "mm22_white": 0.0005376641401654281,
+        "mm22_aligo60": 0.000522902269046277,
+        "mm_pol60_white": 0.0015354137076781793,
+        "mm_pol60_aligo60": 0.014721829392545849,
+        "n_modes_compared": 4
+      },
+      "teob_dali": {
+        "e0_opt": 0.08957105140328137,
+        "runtime_ms": 219.75027500002398,
+        "mm22_white": 0.0006940440548408588,
+        "mm22_aligo60": 0.0005112001194638172,
+        "mm_pol60_white": 0.0017340200852125065,
+        "mm_pol60_aligo60": 0.013100028582333612,
+        "n_modes_compared": 4
+      },
+      "seobnrv5ehm": {
+        "e0_opt": 0.06357903669901163,
+        "omega_start": 0.01945276664343652,
+        "runtime_ms": 80.46727750001992,
+        "mm22_white": 2.1645337322961922e-05,
+        "mm22_aligo60": 1.8838023195355547e-05,
+        "mm_pol60_white": 3.7862520472664585e-05,
+        "mm_pol60_aligo60": 9.676060228991368e-05,
+        "n_modes_compared": 4
+      },
+      "gwnrhme": {
+        "runtime_ms": 376.7955199999733,
+        "mm22_white": 2.37001842260387e-05,
+        "mm22_aligo60": 2.428400520426699e-05,
+        "mm_pol60_white": 0.017276696921537438,
+        "mm_pol60_aligo60": 0.04790955928574603,
+        "n_modes_compared": 4
+      }
+    },
+    {
+      "id": "SXS:BBH:1365",
+      "q": 1.9999572045782381,
+      "chi1": 4.240080265651548e-05,
+      "chi2": -1.9411397063987658e-05,
+      "is_nonspinning": true,
+      "window_M": [
+        -2411.0,
+        50.0
+      ],
+      "e_nr_at_tmeas": NaN,
+      "ecc_tool": "failed",
+      "sur_vs_teob_emulation_white": 2.5376340650140605e-05,
+      "sur_vs_teob_emulation_aligo60": 2.0065885098841107e-05,
+      "eccsur_blind_nr_labels": null,
+      "eccsur": {
+        "e_ref_opt": 0.08978122774175964,
+        "l_ref_opt": 2.874980021473055,
+        "runtime_ms": 2.3250840000059725,
+        "mm22_white": 0.0006083181290830186,
+        "mm22_aligo60": 0.00043143944300194637,
+        "mm_pol60_white": 0.0015907564704742416,
+        "mm_pol60_aligo60": 0.013660908410422445,
+        "n_modes_compared": 4
+      },
+      "teob_dali": {
+        "e0_opt": 0.13437740184383118,
+        "runtime_ms": 223.78665899998396,
+        "mm22_white": 0.000495685043328753,
+        "mm22_aligo60": 0.00029866773353759424,
+        "mm_pol60_white": 0.0015142142280861748,
+        "mm_pol60_aligo60": 0.011840690952186428,
+        "n_modes_compared": 4
+      },
+      "seobnrv5ehm": {
+        "e0_opt": 0.08217295858229434,
+        "omega_start": 0.019916946547364773,
+        "runtime_ms": 79.71909950003919,
+        "mm22_white": 4.948005335958516e-05,
+        "mm22_aligo60": 5.493934210887286e-05,
+        "mm_pol60_white": 6.427753339521836e-05,
+        "mm_pol60_aligo60": 0.00018246517678677243,
+        "n_modes_compared": 4
+      },
+      "gwnrhme": {
+        "runtime_ms": 356.0606370000414,
+        "mm22_white": 4.9766979913878906e-05,
+        "mm22_aligo60": 5.574149787912486e-05,
+        "mm_pol60_white": 0.015324160169731593,
+        "mm_pol60_aligo60": 0.012372134694258907,
+        "n_modes_compared": 4
+      }
+    },
+    {
+      "id": "SXS:BBH:1366",
+      "q": 1.9998081654797428,
+      "chi1": 9.451499791397221e-05,
+      "chi2": 0.00017588417854733828,
+      "is_nonspinning": true,
+      "window_M": [
+        -1970.0,
+        50.0
+      ],
+      "e_nr_at_tmeas": 0.009421298100251496,
+      "ecc_tool": "eccsur",
+      "sur_vs_teob_emulation_white": 1.1235865516101562e-05,
+      "sur_vs_teob_emulation_aligo60": 6.785780501616934e-06,
+      "eccsur_blind_nr_labels": null,
+      "eccsur": {
+        "e_ref_opt": 0.15368110225121828,
+        "l_ref_opt": 1.2209217028775323,
+        "runtime_ms": 2.2682415000190304,
+        "mm22_white": 0.0008368347719535096,
+        "mm22_aligo60": 0.0011950374174850564,
+        "mm_pol60_white": 0.0033876749477209644,
+        "mm_pol60_aligo60": 0.00780990926101377,
+        "n_modes_compared": 4
+      },
+      "teob_dali": {
+        "e0_opt": 0.2144345091085006,
+        "runtime_ms": 216.26542300009532,
+        "mm22_white": 0.0008674475071070997,
+        "mm22_aligo60": 0.0012469036789499732,
+        "mm_pol60_white": 0.0032388745624875037,
+        "mm_pol60_aligo60": 0.0077699710236944775,
+        "n_modes_compared": 4
+      },
+      "seobnrv5ehm": {
+        "e0_opt": 0.12526990733854526,
+        "omega_start": 0.020815449063168786,
+        "runtime_ms": 75.2905594999902,
+        "mm22_white": 5.076988694419082e-05,
+        "mm22_aligo60": 8.44843535028339e-05,
+        "mm_pol60_white": 8.395163008156903e-05,
+        "mm_pol60_aligo60": 0.00034509385413983296,
+        "n_modes_compared": 4
+      },
+      "gwnrhme": {
+        "runtime_ms": 322.5074439999389,
+        "mm22_white": 4.8043154393107024e-05,
+        "mm22_aligo60": 8.25453197426107e-05,
+        "mm_pol60_white": 0.01676188627959596,
+        "mm_pol60_aligo60": 0.03531372143805234,
+        "n_modes_compared": 4
+      }
+    },
+    {
+      "id": "SXS:BBH:1367",
+      "q": 1.9999862395400023,
+      "chi1": -3.4917390422842105e-05,
+      "chi2": -5.0226601254002786e-05,
+      "is_nonspinning": true,
+      "window_M": [
+        -2109.0,
+        50.0
+      ],
+      "e_nr_at_tmeas": 0.12127125027091235,
+      "ecc_tool": "eccsur",
+      "sur_vs_teob_emulation_white": 4.462588390374833e-06,
+      "sur_vs_teob_emulation_aligo60": 4.4972862490721965e-06,
+      "eccsur_blind_nr_labels": null,
+      "eccsur": {
+        "e_ref_opt": 0.15363236539965613,
+        "l_ref_opt": 5.873557184057955,
+        "runtime_ms": 2.2502244999600407,
+        "mm22_white": 0.0010855564612363144,
+        "mm22_aligo60": 0.0025162043926982847,
+        "mm_pol60_white": 0.0019802500926391353,
+        "mm_pol60_aligo60": 0.018518723053658648,
+        "n_modes_compared": 4
+      },
+      "teob_dali": {
+        "e0_opt": 0.20391324898076962,
+        "runtime_ms": 217.06890499996234,
+        "mm22_white": 0.002035373134720575,
+        "mm22_aligo60": 0.0020897478750152576,
+        "mm_pol60_white": 0.0030417377728423345,
+        "mm_pol60_aligo60": 0.017091689453453185,
+        "n_modes_compared": 4
+      },
+      "seobnrv5ehm": {
+        "e0_opt": 0.14302210749151545,
+        "omega_start": 0.018178999327433873,
+        "runtime_ms": 90.34664450001628,
+        "mm22_white": 3.0205507034142265e-05,
+        "mm22_aligo60": 2.0336306807866578e-05,
+        "mm_pol60_white": 5.494504043379589e-05,
+        "mm_pol60_aligo60": 0.00013325187000845506,
+        "n_modes_compared": 4
+      },
+      "gwnrhme": {
+        "runtime_ms": 432.09676499998295,
+        "mm22_white": 3.0028474445997766e-05,
+        "mm22_aligo60": 1.9527552757692135e-05,
+        "mm_pol60_white": 0.015969868012397304,
+        "mm_pol60_aligo60": 0.035842651313536256,
+        "n_modes_compared": 4
+      }
+    },
+    {
+      "id": "SXS:BBH:1371",
+      "q": 3.0,
+      "chi1": 7.86508893596668e-05,
+      "chi2": -2.3787048047292132e-05,
+      "is_nonspinning": true,
+      "window_M": [
+        -3141.0,
+        50.0
+      ],
+      "e_nr_at_tmeas": 0.0744182551300493,
+      "ecc_tool": "eccsur",
+      "sur_vs_teob_emulation_white": 2.0736115090569385e-05,
+      "sur_vs_teob_emulation_aligo60": 2.389043446526795e-05,
+      "eccsur_blind_nr_labels": null,
+      "eccsur": {
+        "e_ref_opt": 0.08570064199593663,
+        "l_ref_opt": 3.6866173495623435,
+        "runtime_ms": 2.5275604999706047,
+        "mm22_white": 0.0004328096151828831,
+        "mm22_aligo60": 0.00030110741652655815,
+        "mm_pol60_white": 0.0031232289495476406,
+        "mm_pol60_aligo60": 0.009936695203291435,
+        "n_modes_compared": 4
+      },
+      "teob_dali": {
+        "e0_opt": 0.1336955430952707,
+        "runtime_ms": 260.55810399998336,
+        "mm22_white": 0.000387950514833979,
+        "mm22_aligo60": 0.00030308518127741824,
+        "mm_pol60_white": 0.00323553243899799,
+        "mm_pol60_aligo60": 0.010962167376767917,
+        "n_modes_compared": 4
+      },
+      "seobnrv5ehm": {
+        "e0_opt": 0.09893349245996931,
+        "omega_start": 0.015338104651532944,
+        "runtime_ms": 115.98157000003084,
+        "mm22_white": 4.421250676589494e-05,
+        "mm22_aligo60": 9.601593130859065e-05,
+        "mm_pol60_white": 6.083659496436411e-05,
+        "mm_pol60_aligo60": 0.0003054800163949656,
+        "n_modes_compared": 4
+      },
+      "gwnrhme": {
+        "runtime_ms": 756.1100069999611,
+        "mm22_white": 4.765509642934429e-05,
+        "mm22_aligo60": 0.0001010296037038394,
+        "mm_pol60_white": 0.03428874395045767,
+        "mm_pol60_aligo60": 0.09210911827926305,
+        "n_modes_compared": 4
+      }
+    },
+    {
+      "id": "SXS:BBH:1372",
+      "q": 3.0,
+      "chi1": 3.9004938245224685e-05,
+      "chi2": 5.757151562397647e-06,
+      "is_nonspinning": true,
+      "window_M": [
+        -2712.0,
+        50.0
+      ],
+      "e_nr_at_tmeas": 0.11993349478787196,
+      "ecc_tool": "eccsur",
+      "sur_vs_teob_emulation_white": 2.5354780750053152e-05,
+      "sur_vs_teob_emulation_aligo60": 2.56064609354123e-05,
+      "eccsur_blind_nr_labels": null,
+      "eccsur": {
+        "e_ref_opt": 0.14044665302972958,
+        "l_ref_opt": 1.4481206538593412,
+        "runtime_ms": 2.6214935000439255,
+        "mm22_white": 0.0006894698268158361,
+        "mm22_aligo60": 0.0005768042901962422,
+        "mm_pol60_white": 0.003309866903898784,
+        "mm_pol60_aligo60": 0.008830092821895508,
+        "n_modes_compared": 4
+      },
+      "teob_dali": {
+        "e0_opt": 0.19308308843801059,
+        "runtime_ms": 255.9063224999818,
+        "mm22_white": 0.003997016451507962,
+        "mm22_aligo60": 0.0007046846791083361,
+        "mm_pol60_white": 0.005536325175976353,
+        "mm_pol60_aligo60": 0.011861360978516977,
+        "n_modes_compared": 4
+      },
+      "seobnrv5ehm": {
+        "e0_opt": 0.13722344670918446,
+        "omega_start": 0.018657458207670174,
+        "runtime_ms": 94.21965650000175,
+        "mm22_white": 3.3998514041400085e-05,
+        "mm22_aligo60": 7.754112513858047e-05,
+        "mm_pol60_white": 4.70063096245088e-05,
+        "mm_pol60_aligo60": 0.0001067977963525868,
+        "n_modes_compared": 4
+      },
+      "gwnrhme": {
+        "runtime_ms": 472.08655700001145,
+        "mm22_white": 3.5201945808638335e-05,
+        "mm22_aligo60": 8.18062776576367e-05,
+        "mm_pol60_white": 0.02644971888104597,
+        "mm_pol60_aligo60": 0.02042675392453619,
+        "n_modes_compared": 4
+      }
+    },
+    {
+      "id": "SXS:BBH:0089",
+      "q": 1.0004602436299066,
+      "chi1": -0.499501,
+      "chi2": 1.4120371541232814e-07,
+      "is_nonspinning": false,
+      "window_M": [
+        -4000.0,
+        50.0
+      ],
+      "e_nr_at_tmeas": 0.04252774500045109,
+      "ecc_tool": "eccsur",
+      "sur_vs_teob_emulation_white": 0.00016544651223937556,
+      "sur_vs_teob_emulation_aligo60": 9.700638754772672e-05,
+      "eccsur_blind_nr_labels": {
+        "e_nr_at_tref": 0.04480666817664247,
+        "l_nr_at_tref": 3.856480011836434,
+        "ecc_tool": "eccsur",
+        "runtime_ms": 2.9747300000053656,
+        "mm22_white": 0.000505884156457137,
+        "mm22_aligo60": 0.0003252782336868876,
+        "mm_pol60_white": 0.0012455573514308371,
+        "mm_pol60_aligo60": 0.009521289466642657,
+        "n_modes_compared": 4
+      },
+      "eccsur": {
+        "e_ref_opt": 0.03935613563496801,
+        "l_ref_opt": 3.7692858812038432,
+        "runtime_ms": 2.511402999971324,
+        "mm22_white": 0.0003006349175028733,
+        "mm22_aligo60": 0.00030169667626633867,
+        "mm_pol60_white": 0.001044611920492322,
+        "mm_pol60_aligo60": 0.01228510717458331,
+        "n_modes_compared": 4
+      },
+      "teob_dali": {
+        "e0_opt": 0.06096353243525464,
+        "runtime_ms": 175.4841499999884,
+        "mm22_white": 0.0002096813808515341,
+        "mm22_aligo60": 0.00027187450465882,
+        "mm_pol60_white": 0.0009611067778254601,
+        "mm_pol60_aligo60": 0.012740611264290602,
+        "n_modes_compared": 4
+      },
+      "seobnrv5ehm": {
+        "e0_opt": 0.06820023211357946,
+        "omega_start": 0.009384136145303045,
+        "runtime_ms": 184.6446614999877,
+        "mm22_white": 0.0002993051284055914,
+        "mm22_aligo60": 0.0003354504526581481,
+        "mm_pol60_white": 0.00048120536165874306,
+        "mm_pol60_aligo60": 0.001504543924705004,
+        "n_modes_compared": 4
+      },
+      "gwnrhme": null
+    },
+    {
+      "id": "SXS:BBH:0309",
+      "q": 1.2211912623808976,
+      "chi1": 0.3301700257135532,
+      "chi2": -0.4398455315890137,
+      "is_nonspinning": false,
+      "window_M": [
+        -3111.0,
+        50.0
+      ],
+      "e_nr_at_tmeas": 0.008815025252774555,
+      "ecc_tool": "eccsur",
+      "sur_vs_teob_emulation_white": 2.3244514014142403e-05,
+      "sur_vs_teob_emulation_aligo60": 1.882087539950561e-05,
+      "eccsur_blind_nr_labels": null,
+      "eccsur": {
+        "e_ref_opt": 0.024498157102324232,
+        "l_ref_opt": 3.9696455603199423,
+        "runtime_ms": 2.7038860000061504,
+        "mm22_white": 0.0005367138418111983,
+        "mm22_aligo60": 0.001531880760209714,
+        "mm_pol60_white": 0.0013946560525697205,
+        "mm_pol60_aligo60": 0.006940954265886368,
+        "n_modes_compared": 4
+      },
+      "teob_dali": {
+        "e0_opt": 0.03666858399718928,
+        "runtime_ms": 176.84919350000428,
+        "mm22_white": 0.0006048082835576896,
+        "mm22_aligo60": 0.0017737309826009184,
+        "mm_pol60_white": 0.0014814601481956124,
+        "mm_pol60_aligo60": 0.005418380515021304,
+        "n_modes_compared": 4
+      },
+      "seobnrv5ehm": {
+        "e0_opt": 0.029138427734375028,
+        "omega_start": 0.01539236079562528,
+        "runtime_ms": 90.77543300003299,
+        "mm22_white": 8.9813353364665e-05,
+        "mm22_aligo60": 0.00026276045890716304,
+        "mm_pol60_white": 7.943314452385497e-05,
+        "mm_pol60_aligo60": 0.00042454676982883743,
+        "n_modes_compared": 4
+      },
+      "gwnrhme": null
+    },
+    {
+      "id": "SXS:BBH:0319",
+      "q": 1.2199820569700064,
+      "chi1": 0.3299933021346431,
+      "chi2": -0.4398680248538907,
+      "is_nonspinning": false,
+      "window_M": [
+        -1855.0,
+        50.0
+      ],
+      "e_nr_at_tmeas": 0.011895933877406062,
+      "ecc_tool": "eccsur",
+      "sur_vs_teob_emulation_white": 1.1470406486524531e-05,
+      "sur_vs_teob_emulation_aligo60": 7.498141589956653e-06,
+      "eccsur_blind_nr_labels": null,
+      "eccsur": {
+        "e_ref_opt": 0.007971075518888447,
+        "l_ref_opt": 3.1527988192191856,
+        "runtime_ms": 2.5585939999928087,
+        "mm22_white": 0.0006942469495845316,
+        "mm22_aligo60": 0.0013891998154552665,
+        "mm_pol60_white": 0.0020384369048035422,
+        "mm_pol60_aligo60": 0.005041890075692446,
+        "n_modes_compared": 4
+      },
+      "teob_dali": {
+        "e0_opt": 0.01082957152712059,
+        "runtime_ms": 142.575039999997,
+        "mm22_white": 0.0007264601125100967,
+        "mm22_aligo60": 0.0014933238245949942,
+        "mm_pol60_white": 0.0020105609533215274,
+        "mm_pol60_aligo60": 0.005406093330684203,
+        "n_modes_compared": 4
+      },
+      "seobnrv5ehm": {
+        "e0_opt": 0.011407216037264337,
+        "omega_start": 0.0188779449228511,
+        "runtime_ms": 75.23366899999928,
+        "mm22_white": 0.00018208690667653737,
+        "mm22_aligo60": 0.0003827373179156046,
+        "mm_pol60_white": 0.0002128176051965358,
+        "mm_pol60_aligo60": 0.0009209733448748425,
+        "n_modes_compared": 4
+      },
+      "gwnrhme": null
+    },
+    {
+      "id": "SXS:BBH:0320",
+      "q": 1.2199905821382724,
+      "chi1": 0.3299777927078802,
+      "chi2": -0.43988479027137734,
+      "is_nonspinning": false,
+      "window_M": [
+        -2360.0,
+        50.0
+      ],
+      "e_nr_at_tmeas": 0.001878086010774549,
+      "ecc_tool": "eccsur",
+      "sur_vs_teob_emulation_white": 1.3023355324603969e-05,
+      "sur_vs_teob_emulation_aligo60": 1.1059673075131116e-05,
+      "eccsur_blind_nr_labels": null,
+      "eccsur": {
+        "e_ref_opt": 0.018783270291892737,
+        "l_ref_opt": 4.008152329041419,
+        "runtime_ms": 2.5196159999723022,
+        "mm22_white": 0.0006468642231012289,
+        "mm22_aligo60": 0.0015501733616746227,
+        "mm_pol60_white": 0.0016553189277982439,
+        "mm_pol60_aligo60": 0.006090000143163854,
+        "n_modes_compared": 4
+      },
+      "teob_dali": {
+        "e0_opt": 0.02637405055847794,
+        "runtime_ms": 167.45162999995955,
+        "mm22_white": 0.0007085083200303322,
+        "mm22_aligo60": 0.001715402707278546,
+        "mm_pol60_white": 0.0017461730247768648,
+        "mm_pol60_aligo60": 0.005091722455844105,
+        "n_modes_compared": 4
+      },
+      "seobnrv5ehm": {
+        "e0_opt": 0.013490671753883375,
+        "omega_start": 0.01733284386092606,
+        "runtime_ms": 80.51949349999177,
+        "mm22_white": 0.00017728748427170427,
+        "mm22_aligo60": 0.00028824782668046556,
+        "mm_pol60_white": 0.0001662713484444911,
+        "mm_pol60_aligo60": 0.0003584215058410889,
+        "n_modes_compared": 4
+      },
+      "gwnrhme": null
+    },
+    {
+      "id": "SXS:BBH:0321",
+      "q": 1.2199983179313951,
+      "chi1": 0.3299413576757268,
+      "chi2": -0.4399082917499031,
+      "is_nonspinning": false,
+      "window_M": [
+        -2864.0,
+        50.0
+      ],
+      "e_nr_at_tmeas": 0.004497992926712935,
+      "ecc_tool": "eccsur",
+      "sur_vs_teob_emulation_white": 7.5181605673213525e-06,
+      "sur_vs_teob_emulation_aligo60": 2.571234700043945e-06,
+      "eccsur_blind_nr_labels": null,
+      "eccsur": {
+        "e_ref_opt": 0.07071143169020831,
+        "l_ref_opt": 0.2618442105362915,
+        "runtime_ms": 2.323231500042766,
+        "mm22_white": 0.00029768801534024725,
+        "mm22_aligo60": 0.000517708922657234,
+        "mm_pol60_white": 0.001324028435691571,
+        "mm_pol60_aligo60": 0.009080954802627272,
+        "n_modes_compared": 4
+      },
+      "teob_dali": {
+        "e0_opt": 0.10131621611304077,
+        "runtime_ms": 202.12631200001852,
+        "mm22_white": 0.0003016812324188045,
+        "mm22_aligo60": 0.000543143074084651,
+        "mm_pol60_white": 0.001278447224812962,
+        "mm_pol60_aligo60": 0.00989062244699812,
+        "n_modes_compared": 4
+      },
+      "seobnrv5ehm": {
+        "e0_opt": 0.07808292436599762,
+        "omega_start": 0.014897541516350542,
+        "runtime_ms": 98.86928300005593,
+        "mm22_white": 8.681549266065236e-05,
+        "mm22_aligo60": 0.00024800575495276256,
+        "mm_pol60_white": 0.00011010222361396149,
+        "mm_pol60_aligo60": 0.0005793609724290549,
+        "n_modes_compared": 4
+      },
+      "gwnrhme": null
+    },
+    {
+      "id": "SXS:BBH:0322",
+      "q": 1.2199548544648149,
+      "chi1": 0.33012105227973965,
+      "chi2": -0.4398674261387897,
+      "is_nonspinning": false,
+      "window_M": [
+        -2213.0,
+        50.0
+      ],
+      "e_nr_at_tmeas": 0.061801464202503986,
+      "ecc_tool": "eccsur",
+      "sur_vs_teob_emulation_white": 2.7248553553627097e-05,
+      "sur_vs_teob_emulation_aligo60": 1.4213339763147204e-05,
+      "eccsur_blind_nr_labels": null,
+      "eccsur": {
+        "e_ref_opt": 0.09413714046426876,
+        "l_ref_opt": 5.970244164309119,
+        "runtime_ms": 2.5418565000450144,
+        "mm22_white": 0.0005895643215110269,
+        "mm22_aligo60": 0.0007433802291568758,
+        "mm_pol60_white": 0.001782578464651352,
+        "mm_pol60_aligo60": 0.0065252098398591585,
+        "n_modes_compared": 4
+      },
+      "teob_dali": {
+        "e0_opt": 0.13673419876875542,
+        "runtime_ms": 203.57046200001605,
+        "mm22_white": 0.000688038842270311,
+        "mm22_aligo60": 0.0008915966041093126,
+        "mm_pol60_white": 0.0017888198307224323,
+        "mm_pol60_aligo60": 0.006735413309791105,
+        "n_modes_compared": 4
+      },
+      "seobnrv5ehm": {
+        "e0_opt": 0.07653504416700452,
+        "omega_start": 0.01994180920687654,
+        "runtime_ms": 77.36976099999993,
+        "mm22_white": 7.939478359197949e-05,
+        "mm22_aligo60": 0.0001759127168386998,
+        "mm_pol60_white": 0.00010144923142740847,
+        "mm_pol60_aligo60": 0.00037288143652758343,
+        "n_modes_compared": 4
+      },
+      "gwnrhme": null
+    },
+    {
+      "id": "SXS:BBH:0323",
+      "q": 1.2199971688075402,
+      "chi1": 0.3300195114909659,
+      "chi2": -0.44002229679646687,
+      "is_nonspinning": false,
+      "window_M": [
+        -2052.0,
+        50.0
+      ],
+      "e_nr_at_tmeas": 0.08615365563750532,
+      "ecc_tool": "eccsur",
+      "sur_vs_teob_emulation_white": 9.385371076531257e-06,
+      "sur_vs_teob_emulation_aligo60": 7.772892373969498e-06,
+      "eccsur_blind_nr_labels": null,
+      "eccsur": {
+        "e_ref_opt": 0.14057075530665528,
+        "l_ref_opt": 4.382234354993023,
+        "runtime_ms": 2.541289999953733,
+        "mm22_white": 0.0011236252416642056,
+        "mm22_aligo60": 0.000959917339502625,
+        "mm_pol60_white": 0.001828333002828475,
+        "mm_pol60_aligo60": 0.0033872455883697805,
+        "n_modes_compared": 4
+      },
+      "teob_dali": {
+        "e0_opt": 0.19339666637078046,
+        "runtime_ms": 199.5750414999975,
+        "mm22_white": 0.0011122630484637908,
+        "mm22_aligo60": 0.0009478037196046785,
+        "mm_pol60_white": 0.0017278639256439465,
+        "mm_pol60_aligo60": 0.003140079210243285,
+        "n_modes_compared": 4
+      },
+      "seobnrv5ehm": {
+        "e0_opt": 0.1266271572850671,
+        "omega_start": 0.0215802837394898,
+        "runtime_ms": 73.0822000000444,
+        "mm22_white": 0.04789438221242914,
+        "mm22_aligo60": 0.03060353535760163,
+        "mm_pol60_white": 0.08779981471434373,
+        "mm_pol60_aligo60": 0.044121216895097515,
+        "n_modes_compared": 4
+      },
+      "gwnrhme": null
+    }
+  ]
+}

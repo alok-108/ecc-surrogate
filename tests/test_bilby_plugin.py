@@ -120,7 +120,9 @@ def bilby_setup(sur):
     for ifo in ifos:
         ifo.minimum_frequency = 20.0
     ifos.set_strain_data_from_zero_noise(sampling_frequency=FS, duration=DURATION, start_time=start)
-    ifos.inject_signal(waveform_generator=wfg, parameters=inj, raise_error=False)
+    pols = wfg.frequency_domain_strain(inj)
+    for ifo in ifos:
+        ifo.inject_signal_from_waveform_polarizations(injection_polarizations=pols, parameters=inj)
     return bilby, wfg, ifos, inj
 
 
