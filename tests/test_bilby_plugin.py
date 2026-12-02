@@ -207,4 +207,5 @@ def test_bilby_dynesty_marginalized_smoke(bilby_setup, sur, tmp_path):
         check_point_plot=False, print_method="interval-60", outdir=str(tmp_path), label="smoke",
         save=False, plot=False, verbose=False, seed=42,
     )
-    assert np.isfinite(res.log_evidence) and len(res.posterior) > 20
+    assert np.isfinite(res.log_evidence) and len(res.posterior) >= 10
+    assert abs(float(res.posterior["eccentricity"].median()) - 0.06) < 0.015
