@@ -309,7 +309,7 @@ jobs:
           pip install -e ".[dev]" sxs
           pip install gw_eccentricity || true
           pip install gwModels gwsurrogate || true
-          python -c "import pyseobnr, teobresums; print('pyseobnr + teobresums OK')"
+          python -c "import pyseobnr, EOBRun_module; print('pyseobnr + EOBRun_module OK')"
       - name: Run Pillar 2 independent multi-model SXS NR benchmark
         run: |
           MODEL_ARG=""
