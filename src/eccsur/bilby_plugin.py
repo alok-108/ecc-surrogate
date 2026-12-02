@@ -35,6 +35,7 @@ Parameter mapping
 
 from __future__ import annotations
 
+from functools import lru_cache
 from pathlib import Path
 
 import numpy as np
@@ -44,6 +45,13 @@ from .generators import MTSUN_SI
 from .measurability import analysis_window
 from .metrics import _next_pow2
 from .surrogate import Surrogate
+
+
+@lru_cache(maxsize=16)
+def _cached_window(n: int, dt_m: float, start_frac: float, end_m: float) -> np.ndarray:
+    w = analysis_window(n, dt_m, start_frac=start_frac, end_m=end_m)
+    w.setflags(write=False)
+    return w
 
 MRSUN_SI = 1476.625038050125  # G * Msun / c^2 in metres
 MPC_SI = 3.0856775814913673e22  # 1 Megaparsec in metres
@@ -112,9 +120,9 @@ def _geometric_polarizations(sur: Surrogate, free: dict, theta_jn: float, phase:
         hp, hc = synthesize_polarizations(md, float(theta_jn), float(phase))
     else:
         hp, hc = wf.polarizations(float(theta_jn), float(phase))
-    w = analysis_window(len(wf.t), float(wf.t[1] - wf.t[0]),
-                        start_frac=float(kwargs.get("taper_fraction", 0.04)),
-                        end_m=float(kwargs.get("end_taper_m", 10.0)))
+    w = _cached_window(len(wf.t), float(wf.t[1] - wf.t[0]),
+                       float(kwargs.get("taper_fraction", 0.04)),
+                       float(kwargs.get("end_taper_m", 10.0)))
     return wf.t, hp * w, hc * w
 
 
@@ -140,8 +148,10 @@ def _cyclic_strain(sur: Surrogate, free: dict, m_tot: float, distance: float, th
     inside = (t_eff >= t_s[0]) & (t_eff <= t_s[-1])
     hp = np.zeros(n)
     hc = np.zeros(n)
-    hp[inside] = scale * CubicSpline(t_s, hp_g)(t_eff[inside])
-    hc[inside] = scale * CubicSpline(t_s, hc_g)(t_eff[inside])
+    # Single vectorised spline solves one tridiagonal system for both polarisations (exact).
+    vals = scale * CubicSpline(t_s, np.column_stack((hp_g, hc_g)), axis=0)(t_eff[inside])
+    hp[inside] = vals[:, 0]
+    hc[inside] = vals[:, 1]
     return hp, hc
 
 

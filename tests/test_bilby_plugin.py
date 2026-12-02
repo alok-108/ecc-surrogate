@@ -149,3 +149,27 @@ def test_bilby_relative_binning_matches_the_full_likelihood(bilby_setup, sur):
         full.parameters.update(p)
         rb.parameters.update(p)
         assert rb.log_likelihood_ratio() == pytest.approx(full.log_likelihood_ratio(), abs=0.1)
+
+
+@pytest.mark.bilby
+def test_bilby_time_and_distance_marginalization(bilby_setup, sur, tmp_path):
+    bilby, wfg, ifos, inj = bilby_setup
+    priors = bilby.core.prior.PriorDict()
+    for k, v in inj.items():
+        priors[k] = bilby.core.prior.DeltaFunction(v, name=k)
+    priors["luminosity_distance"] = bilby.core.prior.Uniform(100.0, 1000.0, name="luminosity_distance")
+    priors["geocent_time"] = bilby.core.prior.Uniform(
+        inj["geocent_time"] - 0.05, inj["geocent_time"] + 0.05, name="geocent_time"
+    )
+    like = bilby.gw.likelihood.GravitationalWaveTransient(
+        ifos, wfg, priors=priors,
+        time_marginalization=True, distance_marginalization=True, phase_marginalization=False,
+        jitter_time=True, distance_marginalization_lookup_table=str(tmp_path / "dl.npz"),
+    )
+    like.parameters.update(inj)
+    like.parameters["time_jitter"] = 0.0
+    ll = like.log_likelihood_ratio()
+    assert np.isfinite(ll) and ll > 10.0
+    sample = like.generate_posterior_sample_from_marginalized_likelihood()
+    assert 100.0 <= sample["luminosity_distance"] <= 1000.0
+    assert abs(sample["geocent_time"] - inj["geocent_time"]) < 0.05

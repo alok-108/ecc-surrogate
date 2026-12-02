@@ -217,12 +217,19 @@ def _mismatch_pack(nr_modes: dict[tuple[int, int], np.ndarray],
         nr_sub = {lm: nr_modes[lm] / nr_pk for lm in shared}
         mod_sub = {lm: mod_modes[lm] / mod_pk for lm in shared}
         # Align constant orbital phase between (2,2) modes before multi-mode polarisation sum.
-        dphi = 0.5 * float(np.angle(np.vdot(mod_sub[(2, 2)], nr_sub[(2, 2)])))
-        mod_al = {lm: arr * np.exp(1j * lm[1] * dphi) for lm, arr in mod_sub.items()}
+        # Because (2,2) only fixes dphi modulo pi, check both dphi and dphi + pi so odd-m modes
+        # (2,1), (3,3) do not suffer a spurious sign flip!
+        dphi0 = 0.5 * float(np.angle(np.vdot(mod_sub[(2, 2)], nr_sub[(2, 2)])))
         hpt, hct = synthesize_polarizations(nr_sub, np.pi / 3.0)
-        hpp, hcp = synthesize_polarizations(mod_al, np.pi / 3.0)
-        pol60_w = mismatch_white(hpt - 1j * hct, hpp - 1j * hcp)
-        pol60_60 = mismatch_real_psd(hpt, hpp, dt, 60.0)
+        best_pol = (1.0, 1.0)
+        for shift in (0.0, np.pi):
+            dphi = dphi0 + shift
+            mod_al = {lm: arr * np.exp(1j * lm[1] * dphi) for lm, arr in mod_sub.items()}
+            hpp, hcp = synthesize_polarizations(mod_al, np.pi / 3.0)
+            pw = mismatch_white(hpt - 1j * hct, hpp - 1j * hcp)
+            if pw < best_pol[0]:
+                best_pol = (pw, mismatch_real_psd(hpt, hpp, dt, 60.0))
+        pol60_w, pol60_60 = best_pol
     else:
         pol60_w, pol60_60 = float("nan"), float("nan")
     return {
