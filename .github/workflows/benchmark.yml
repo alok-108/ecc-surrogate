@@ -49,6 +49,10 @@ on:
         description: "Run Pillar 3 only (sharded Bilby H1-L1-V1-A1 spin-bias ladder, SXS NR injections, P-P)"
         type: boolean
         default: false
+      run_v20_p3bc:
+        description: "Run Pillar 3B (SXS NR injections) & 3C (P-P shards) only"
+        type: boolean
+        default: false
       run_v20_p4:
         description: "Run Pillar 4 only (sharded real GWOSC open-data events circ & ecc)"
         type: boolean
@@ -71,7 +75,7 @@ env:
 
 jobs:
   convergence:
-    if: ${{ !inputs.only_crosscheck && !inputs.only_v04_science && !inputs.run_v10_complete && !inputs.run_v20_p1 && !inputs.run_v20_p234 && !inputs.run_v20_p2 && !inputs.run_v20_p3 && !inputs.run_v20_p4 }}
+    if: ${{ !inputs.only_crosscheck && !inputs.only_v04_science && !inputs.run_v10_complete && !inputs.run_v20_p1 && !inputs.run_v20_p234 && !inputs.run_v20_p2 && !inputs.run_v20_p3 && !inputs.run_v20_p3bc && !inputs.run_v20_p4 }}
     runs-on: ubuntu-latest
     timeout-minutes: 120
     strategy:
@@ -102,7 +106,7 @@ jobs:
           path: results/
 
   crosscheck:
-    if: ${{ !inputs.only_v04_science && !inputs.run_v10_complete && !inputs.run_v20_p1 && !inputs.run_v20_p234 && !inputs.run_v20_p2 && !inputs.run_v20_p3 && !inputs.run_v20_p4 && (inputs.only_crosscheck || contains(inputs.experiments, 'reference')) }}
+    if: ${{ !inputs.only_v04_science && !inputs.run_v10_complete && !inputs.run_v20_p1 && !inputs.run_v20_p234 && !inputs.run_v20_p2 && !inputs.run_v20_p3 && !inputs.run_v20_p3bc && !inputs.run_v20_p4 && (inputs.only_crosscheck || contains(inputs.experiments, 'reference')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -129,7 +133,7 @@ jobs:
 
   summary:
     needs: convergence
-    if: ${{ always() && !inputs.only_crosscheck && !inputs.only_v04_science && !inputs.run_v10_complete && !inputs.run_v20_p1 && !inputs.run_v20_p234 && !inputs.run_v20_p2 && !inputs.run_v20_p3 && !inputs.run_v20_p4 }}
+    if: ${{ always() && !inputs.only_crosscheck && !inputs.only_v04_science && !inputs.run_v10_complete && !inputs.run_v20_p1 && !inputs.run_v20_p234 && !inputs.run_v20_p2 && !inputs.run_v20_p3 && !inputs.run_v20_p3bc && !inputs.run_v20_p4 }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -362,7 +366,7 @@ jobs:
           path: results/p3a/
 
   v20-p3b-sxs-nr:
-    if: ${{ inputs.run_v20_p234 || inputs.run_v20_p3 }}
+    if: ${{ inputs.run_v20_p234 || inputs.run_v20_p3 || inputs.run_v20_p3bc }}
     runs-on: ubuntu-latest
     timeout-minutes: 120
     strategy:
@@ -400,13 +404,13 @@ jobs:
           path: results/p3b/
 
   v20-p3c-pp-test:
-    if: ${{ inputs.run_v20_p234 || inputs.run_v20_p3 }}
+    if: ${{ inputs.run_v20_p234 || inputs.run_v20_p3 || inputs.run_v20_p3bc }}
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
-        shard: [0, 1, 2, 3]
+        shard: [0, 1, 2, 3, 4, 5, 6, 7]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -422,10 +426,10 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -e ".[dev,pe]"
-      - name: Run Pillar 3C P-P calibration shard ${{ matrix.shard }}/4 (N=32 total)
+      - name: Run Pillar 3C P-P calibration shard ${{ matrix.shard }}/8 (N=32 total)
         run: |
           python benchmarks/run_p3_bilby_pe_pp.py \
-            --mode pp_shard --shard "${{ matrix.shard }}" --n-shards 4 \
+            --mode pp_shard --shard "${{ matrix.shard }}" --n-shards 8 \
             --model p1_ckpt/surrogate_v2_teob_dali_5d_4mode.npz \
             --out results/p3c --jobs "$(nproc)" --n-pp 32 --nlive-pp 100
       - uses: actions/upload-artifact@v7

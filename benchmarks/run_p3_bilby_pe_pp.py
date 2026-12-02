@@ -67,14 +67,17 @@ def _configure_aplus_network(bilby, duration: float, fs: float, start_time: floa
         ifos = bilby.gw.detector.InterferometerList(det_names)
 
     freqs = np.fft.rfftfreq(int(round(duration * fs)), 1.0 / fs)
-    psd_vals = np.full_like(freqs, np.inf)
     mask = freqs >= 10.0
+    # Use a finite floor below 10 Hz (masked out by minimum_frequency=20 Hz): setting np.inf
+    # makes Bilby draw inf noise that turns into inf * 0 = NaN when masked!
+    psd_floor = float(aplus_psd(np.array([10.0]))[0])
+    psd_vals = np.full_like(freqs, psd_floor)
     psd_vals[mask] = aplus_psd(freqs[mask])
 
     for i, ifo in enumerate(ifos):
         ifo.minimum_frequency = f_low
         ifo.maximum_frequency = fs / 2.0
-        # Apply official A+ PSD to LIGO detectors (H1, L1, A1); keep Virgo's native PSD (or A+ scaled).
+        # Apply official A+ PSD to LIGO detectors (H1, L1, A1); keep Virgo's native PSD.
         if ifo.name in ("H1", "L1", "A1"):
             ifo.power_spectral_density = bilby.gw.detector.PowerSpectralDensity(
                 frequency_array=freqs, psd_array=psd_vals
@@ -86,6 +89,9 @@ def _configure_aplus_network(bilby, duration: float, fs: float, start_time: floa
         ifos.set_strain_data_from_power_spectral_densities(
             sampling_frequency=fs, duration=duration, start_time=start_time
         )
+        for ifo in ifos:
+            if not np.all(np.isfinite(ifo.frequency_domain_strain)):
+                raise RuntimeError(f"Non-finite noise strain in {ifo.name}; check PSD below f_low")
     return ifos, det_names
 
 
@@ -766,6 +772,11 @@ def _summarize_pp_trials(pp_trials: list[dict]) -> dict:
 
 
 def main() -> None:
+    import multiprocessing as mp
+
+    if "forkserver" in mp.get_all_start_methods():
+        mp.set_start_method("forkserver", force=True)
+
     ap = argparse.ArgumentParser()
     ap.add_argument("--model", required=True, help="5-D 4-mode TEOB surrogate .npz")
     ap.add_argument("--out", required=True)
