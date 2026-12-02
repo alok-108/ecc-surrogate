@@ -275,11 +275,24 @@ jobs:
     if: ${{ inputs.run_v20_p234 || inputs.run_v20_p2 }}
     runs-on: ubuntu-latest
     timeout-minutes: 120
+    defaults:
+      run:
+        shell: bash -el {0}
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
+      - uses: mamba-org/setup-micromamba@v2
         with:
-          python-version: "3.11"
+          environment-name: p2env
+          init-shell: bash
+          create-args: >-
+            -c conda-forge
+            python=3.11
+            pyseobnr
+            pygsl_lite
+            gsl
+            swig
+            cython
+            pip
       - name: Download Pillar 1 v2.0 checkpoint
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -288,19 +301,15 @@ jobs:
           if [ -n "${{ inputs.p1_run_id }}" ]; then
             gh run download "${{ inputs.p1_run_id }}" -n bench-v20-p1-peters -D p1_ckpt
           fi
-      - name: Install GSL, SWIG, TEOBResumS-Dali, SXS, SEOBNRv5EHM, and gwNRHME
+      - name: Install TEOBResumS-Dali, SXS, gw_eccentricity, and gwModels
         run: |
-          sudo apt-get update && sudo apt-get install -y libgsl-dev swig
-          python -m pip install --upgrade pip
-          pip install "setuptools<75" wheel cython "numpy<2.3"
+          sudo apt-get update && sudo apt-get install -y libgsl-dev
           git clone --depth 1 --branch "$TEOB_TAG" https://github.com/teobresums/teobresums.git /tmp/teobresums
-          (cd /tmp/teobresums/Python && pip install --no-build-isolation .)
+          (cd /tmp/teobresums/Python && pip install .)
           pip install -e ".[dev]" sxs
           pip install gw_eccentricity || true
-          pip install --no-build-isolation pygsl_lite || true
-          pip install --no-build-isolation pyseobnr || pip install pyseobnr || true
           pip install gwModels gwsurrogate || true
-          python -c "import pyseobnr; print('pyseobnr OK:', pyseobnr.__file__)" || true
+          python -c "import pyseobnr, teobresums; print('pyseobnr + teobresums OK')"
       - name: Run Pillar 2 independent multi-model SXS NR benchmark
         run: |
           MODEL_ARG=""
