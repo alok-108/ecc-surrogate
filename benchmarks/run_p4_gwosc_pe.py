@@ -152,14 +152,17 @@ def _fetch_gwosc_ifos(bilby, event: dict, duration: float = 4.0, fs: float = 204
 
 def _whiten_bandpass(strain_td: np.ndarray, fs: float, psd_freqs: np.ndarray, psd_vals: np.ndarray,
                      f_lo: float = 25.0, f_hi: float = 350.0) -> np.ndarray:
-    """Whiten a time-domain array by ``sqrt(PSD)`` and bandpass for clean visual comparison."""
+    """Whiten a time-domain array by ``sqrt(PSD)`` with a 0.2 s Tukey window and bandpass."""
+    from scipy.signal.windows import tukey
+
     n = len(strain_td)
     dt = 1.0 / fs
+    win = tukey(n, alpha=min(0.25, 0.4 / max(n * dt, 1.0)))
     freqs = np.fft.rfftfreq(n, dt)
-    hf = np.fft.rfft(strain_td) * dt
+    hf = np.fft.rfft(strain_td * win) * dt
     asd = np.interp(freqs, psd_freqs, np.sqrt(np.maximum(psd_vals, 1e-60)))
-    # Normalise by sqrt(df) so whitened noise has unit variance!
-    wf = np.where(freqs >= 15.0, hf / (asd * np.sqrt(fs / 2.0)), 0.0)
+    # Normalise by sqrt(fs / 2) so whitened Gaussian noise has unit variance!
+    wf = np.where((freqs >= 20.0) & (freqs <= 450.0), hf / (asd * np.sqrt(fs / 2.0)), 0.0)
     wt = np.fft.irfft(wf, n=n) * fs
     b, a = butter(4, [f_lo / (0.5 * fs), f_hi / (0.5 * fs)], btype="band")
     return filtfilt(b, a, wt)
@@ -228,8 +231,8 @@ def _analyze_event(sur_path: str, event: dict, *, model_kind: str = "both",
                 nlive=nlive,
                 dlogz=0.45,
                 sample="rwalk",
-                walks=20,
-                maxmcmc=2500,
+                walks=18,
+                maxmcmc=2000,
                 npool=npool,
                 check_point_plot=False,
                 print_method="interval-60",

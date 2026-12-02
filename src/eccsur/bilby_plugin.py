@@ -13,11 +13,15 @@ the first 4% of the inspiral, 10 M end taper after the ringdown).
 
 Physical strain scaling
 -----------------------
-The surrogate produces dimensionless geometric multipoles ``(r / M) h_{lm}(t / M)`` where
-``t = 0`` is the (2,2) amplitude peak. For a binary of total mass ``M = mass_1 + mass_2``
+The surrogate produces dimensionless geometric multipoles. For ``TEOBResumS`` backends
+(``use_geometric_units="yes"``), the stored multipoles are ``(r / (M nu)) h_{lm}(t / M)``
+with symmetric mass ratio ``nu = m1 m2 / (m1 + m2)^2``; multiplying by ``nu`` restores the
+standard NR/LAL convention ``(r / M) h_{lm}(t / M)`` (e.g. ``r |h_{22}| / M ~ 0.40`` at
+equal-mass merger). For backends already normalized to ``(r / M) h_{lm}`` (such as the toy
+backend), the extra ``nu`` factor is ``1``. For a binary of total mass ``M = mass_1 + mass_2``
 (in Msun) at luminosity distance ``D_L`` (in Mpc), the physical strain is:
 
-    h_phys(t) = (G M / (c^2 D_L)) * h_geom(t / (M * MTSUN_SI)),
+    h_phys(t) = (G M / (c^2 D_L)) * [nu if teob else 1] * h_geom(t / (M * MTSUN_SI)),
 
 where ``G Msun / c^2 = 1476.625038 m`` and ``1 Mpc = 3.0856775814913673e22 m``.
 
@@ -152,6 +156,14 @@ def _interp_uniform_cubic(t0: float, dt: float, hp_g: np.ndarray, hc_g: np.ndarr
     return hp_q, hc_q
 
 
+def _teob_nu_factor(sur: Surrogate, q: float) -> float:
+    """TEOBResumS geometric-unit multipoles return h_{lm}/nu; restore nu = q/(1+q)^2."""
+    backend = str(sur.meta.get("train_meta", {}).get("backend", "")).lower()
+    if backend == "teob":
+        return float(q / ((1.0 + q) ** 2))
+    return 1.0
+
+
 def _cyclic_strain(sur: Surrogate, free: dict, m_tot: float, distance: float, theta_jn: float,
                    phase: float, n: int, dt: float, kwargs: dict):
     """Physical h+, hx on a cyclic buffer of ``n`` samples spaced ``dt`` s, peak at index 0.
@@ -161,7 +173,8 @@ def _cyclic_strain(sur: Surrogate, free: dict, m_tot: float, distance: float, th
     ``geocent_time``. Samples before the peak (t < 0) therefore sit at the end of the buffer.
     """
     t_m, hp_g, hc_g = _geometric_polarizations(sur, free, theta_jn, phase, kwargs)
-    scale = _STRAIN_PREFACTOR * m_tot / float(distance)
+    q = float(free.get("q", sur.space.fixed.get("q", 1.0)))
+    scale = _STRAIN_PREFACTOR * m_tot * _teob_nu_factor(sur, q) / float(distance)
     t_s = t_m * (m_tot * MTSUN_SI)
     seg = n * dt
     if t_s[-1] - t_s[0] >= seg:

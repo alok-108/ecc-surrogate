@@ -90,12 +90,17 @@ def _configure_aplus_network(bilby, duration: float, fs: float, start_time: floa
 
 
 def _inject_external_modes(ifos, t_m: np.ndarray, modes_dict: dict[tuple[int, int], np.ndarray],
-                           params: dict, duration: float, fs: float, f_low: float = 20.0) -> float:
+                           params: dict, duration: float, fs: float, f_low: float = 20.0,
+                           teob_nu_normalized: bool = False) -> float:
     """Inject arbitrary external geometric 4-mode waveform (real TEOB or SXS NR) into Bilby IFOs.
 
-    Returns the exact optimal network SNR.
+    Set ``teob_nu_normalized=True`` when ``modes_dict`` comes from TEOBResumS geometric units
+    (``h_{lm} / nu``) and ``False`` for SXS NR (already ``r h_{lm} / M``). Returns optimal network SNR.
     """
-    m_tot = float(params["mass_1"] + params["mass_2"])
+    m1 = float(params["mass_1"])
+    m2 = float(params["mass_2"])
+    m_tot = m1 + m2
+    nu = (m1 * m2) / (m_tot * m_tot) if teob_nu_normalized else 1.0
     d_l = float(params["luminosity_distance"])
     iota = float(params["theta_jn"])
     phase = float(params["phase"])
@@ -107,7 +112,7 @@ def _inject_external_modes(ifos, t_m: np.ndarray, modes_dict: dict[tuple[int, in
 
     n = int(round(duration * fs))
     dt = 1.0 / fs
-    scale = _STRAIN_PREFACTOR * m_tot / d_l
+    scale = _STRAIN_PREFACTOR * m_tot * nu / d_l
     t_s = t_m * (m_tot * MTSUN_SI)
     seg = n * dt
     tk = np.arange(n) * dt
@@ -134,9 +139,13 @@ def _inject_external_modes(ifos, t_m: np.ndarray, modes_dict: dict[tuple[int, in
 
 
 def _scale_distance_for_target_snr(bilby, t_m, modes_dict, base_params: dict, target_snr: float,
-                                   duration: float, fs: float, start_time: float, f_low: float = 20.0) -> float:
+                                   duration: float, fs: float, start_time: float, f_low: float = 20.0,
+                                   teob_nu_normalized: bool = False) -> float:
     ifos_tmp, _ = _configure_aplus_network(bilby, duration, fs, start_time, f_low=f_low, noise_seed=None)
-    snr_raw = _inject_external_modes(ifos_tmp, t_m, modes_dict, base_params, duration, fs, f_low=f_low)
+    snr_raw = _inject_external_modes(
+        ifos_tmp, t_m, modes_dict, base_params, duration, fs, f_low=f_low,
+        teob_nu_normalized=teob_nu_normalized,
+    )
     return float(base_params["luminosity_distance"] * (snr_raw / target_snr))
 
 
@@ -393,14 +402,18 @@ def _worker_spin_bias_point(task: dict) -> dict:
         luminosity_distance=800.0, theta_jn=np.deg2rad(45.0), phase=0.5,
         ra=1.2, dec=-0.4, psi=0.4, geocent_time=start_time + 2.0,
     )
-    dl_scaled = _scale_distance_for_target_snr(bilby, sur.t, modes_teob, base, snr_target, duration, fs, start_time, f_low)
+    dl_scaled = _scale_distance_for_target_snr(
+        bilby, sur.t, modes_teob, base, snr_target, duration, fs, start_time, f_low, teob_nu_normalized=True
+    )
     truth = {**base, "luminosity_distance": dl_scaled}
 
     with tempfile.TemporaryDirectory() as tmp:
         shared_dl = f"{tmp}/shared_dl.npz"
         # Zero-noise network injection isolates the EXACT systematic spin bias without noise scatter!
         ifos_c, dets = _configure_aplus_network(bilby, duration, fs, start_time, f_low=f_low, noise_seed=None)
-        snr_meas = _inject_external_modes(ifos_c, sur.t, modes_teob, truth, duration, fs, f_low=f_low)
+        snr_meas = _inject_external_modes(
+            ifos_c, sur.t, modes_teob, truth, duration, fs, f_low=f_low, teob_nu_normalized=True
+        )
         res_circ = _run_bilby_rb_pe(
             sur_path, ifos_c, truth, eccentric=False, duration=duration, fs=fs, f_low=f_low,
             nlive=task["nlive"], dlogz=0.35, walks=18, npool=npool, vary_extrinsic=True,
@@ -409,7 +422,9 @@ def _worker_spin_bias_point(task: dict) -> dict:
         )
 
         ifos_e, _ = _configure_aplus_network(bilby, duration, fs, start_time, f_low=f_low, noise_seed=None)
-        _inject_external_modes(ifos_e, sur.t, modes_teob, truth, duration, fs, f_low=f_low)
+        _inject_external_modes(
+            ifos_e, sur.t, modes_teob, truth, duration, fs, f_low=f_low, teob_nu_normalized=True
+        )
         res_ecc = _run_bilby_rb_pe(
             sur_path, ifos_e, truth, eccentric=True, duration=duration, fs=fs, f_low=f_low,
             nlive=task["nlive"], dlogz=0.35, walks=18, npool=npool, vary_extrinsic=True,
@@ -553,7 +568,7 @@ def _precompute_pp_dl_lookup(sur_path: str, cache_path: str) -> str:
     start_time = 1_220_000_000.0
     ifos, _ = _configure_aplus_network(bilby, duration, fs, start_time, f_low=f_low, noise_seed=None)
     priors = bilby.core.prior.PriorDict()
-    priors["luminosity_distance"] = bilby.core.prior.Uniform(450.0, 1100.0, name="luminosity_distance")
+    priors["luminosity_distance"] = bilby.core.prior.Uniform(900.0, 2200.0, name="luminosity_distance")
     wfg = make_bilby_waveform_generator(sur_path, duration=duration, sampling_frequency=fs, minimum_frequency=f_low)
     bilby.gw.likelihood.GravitationalWaveTransient(
         interferometers=ifos, waveform_generator=wfg, priors=priors,
@@ -583,7 +598,7 @@ def _worker_pp_trial(task: dict) -> dict:
     a2_true = float(rng.uniform(-0.38, 0.38))
     e_true = float(rng.uniform(0.01, 0.16))
     l_true = float(rng.uniform(0.0, 2.0 * np.pi))
-    dl_true = float(rng.uniform(450.0, 1100.0))
+    dl_true = float(rng.uniform(900.0, 2200.0))
     iota_true = float(np.arccos(rng.uniform(-1.0, 1.0)))  # isotropic Sine prior!
     phase_true = float(rng.uniform(0.0, 2.0 * np.pi))
     tc_true = start_time + 2.0 + float(rng.uniform(-0.01, 0.01))
@@ -612,7 +627,7 @@ def _worker_pp_trial(task: dict) -> dict:
         priors["a_2"] = bilby.core.prior.Uniform(-0.38, 0.38, name="a_2")
         priors["eccentricity"] = bilby.core.prior.Uniform(0.01, 0.16, name="eccentricity")
         priors["mean_anomaly"] = bilby.core.prior.Uniform(0.0, 2.0 * np.pi, name="mean_anomaly", boundary="periodic")
-        priors["luminosity_distance"] = bilby.core.prior.Uniform(450.0, 1100.0, name="luminosity_distance")
+        priors["luminosity_distance"] = bilby.core.prior.Uniform(900.0, 2200.0, name="luminosity_distance")
         priors["theta_jn"] = bilby.core.prior.Sine(minimum=0.0, maximum=np.pi, name="theta_jn")
         priors["phase"] = bilby.core.prior.Uniform(0.0, 2.0 * np.pi, name="phase", boundary="periodic")
         priors["geocent_time"] = bilby.core.prior.Uniform(start_time + 1.99, start_time + 2.01, name="geocent_time")

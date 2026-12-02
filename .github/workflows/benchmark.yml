@@ -364,7 +364,7 @@ jobs:
   v20-p3b-sxs-nr:
     if: ${{ inputs.run_v20_p234 || inputs.run_v20_p3 }}
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
@@ -402,7 +402,7 @@ jobs:
   v20-p3c-pp-test:
     if: ${{ inputs.run_v20_p234 || inputs.run_v20_p3 }}
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
@@ -437,7 +437,7 @@ jobs:
   v20-p4-gwosc-events:
     if: ${{ inputs.run_v20_p234 || inputs.run_v20_p4 }}
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
@@ -463,7 +463,7 @@ jobs:
           python benchmarks/run_p4_gwosc_pe.py \
             --model p1_ckpt/surrogate_v2_teob_dali_5d_4mode.npz \
             --events "${{ matrix.event }}" --model-kind "${{ matrix.model_kind }}" \
-            --out results/p4 --jobs "$(nproc)" --nlive 180
+            --out results/p4 --jobs "$(nproc)" --nlive 160
       - uses: actions/upload-artifact@v7
         if: always()
         with:

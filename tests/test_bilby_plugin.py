@@ -78,6 +78,25 @@ def test_mass_labels_can_be_swapped(sur):
     np.testing.assert_allclose(a["plus"], b["plus"])
 
 
+def test_teob_backend_scales_by_symmetric_mass_ratio_nu(sur):
+    """TEOBResumS geometric modes are h_{lm}/nu; Bilby physical strain must restore nu = m1*m2/(m1+m2)^2."""
+    base = fd_model(FREQS, surrogate=sur, **PARAMS)
+    orig_meta = sur.meta.get("train_meta")
+    try:
+        sur.meta["train_meta"] = {"backend": "teob"}
+        scaled = fd_model(FREQS, surrogate=sur, **PARAMS)
+    finally:
+        if orig_meta is None:
+            sur.meta.pop("train_meta", None)
+        else:
+            sur.meta["train_meta"] = orig_meta
+    m1, m2 = PARAMS["mass_1"], PARAMS["mass_2"]
+    nu = (m1 * m2) / ((m1 + m2) ** 2)
+    tol = 1e-12 * float(np.abs(base["plus"]).max())
+    np.testing.assert_allclose(scaled["plus"], nu * base["plus"], rtol=1e-12, atol=tol)
+    np.testing.assert_allclose(scaled["cross"], nu * base["cross"], rtol=1e-12, atol=tol)
+
+
 def test_segment_shorter_than_waveform_raises(sur):
     short = np.arange(256) / FS
     with pytest.raises(ValueError):
