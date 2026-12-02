@@ -166,8 +166,11 @@ def test_bilby_time_and_distance_marginalization(bilby_setup, sur, tmp_path):
         time_marginalization=True, distance_marginalization=True, phase_marginalization=False,
         jitter_time=True, distance_marginalization_lookup_table=str(tmp_path / "dl.npz"),
     )
-    like.parameters.update(inj)
-    like.parameters["time_jitter"] = 0.0
+    # Bilby replaces marginalised priors with reference DeltaFunctions (d_L=1 Mpc, t_c=start_time),
+    # so draw from the mutated ``priors`` just like ``bilby.run_sampler`` does.
+    p_ref = priors.sample()
+    p_ref["time_jitter"] = 0.0
+    like.parameters.update(p_ref)
     ll = like.log_likelihood_ratio()
     assert np.isfinite(ll) and ll > 10.0
     sample = like.generate_posterior_sample_from_marginalized_likelihood()
