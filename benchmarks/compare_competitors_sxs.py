@@ -77,6 +77,9 @@ def _discover_sxs_cases(max_total: int = 18) -> list[str]:
             if sid in chosen or not sid.startswith("SXS:BBH:"):
                 continue
             try:
+                dep = row.get("deprecated", False)
+                if dep is True or (isinstance(dep, str) and dep.strip().lower() == "true"):
+                    continue
                 q = float(row.get("reference_mass_ratio", np.nan))
                 if not np.isfinite(q):
                     continue

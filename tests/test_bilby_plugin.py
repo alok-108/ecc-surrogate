@@ -176,3 +176,35 @@ def test_bilby_time_and_distance_marginalization(bilby_setup, sur, tmp_path):
     sample = like.generate_posterior_sample_from_marginalized_likelihood()
     assert 100.0 <= sample["luminosity_distance"] <= 1000.0
     assert abs(sample["geocent_time"] - inj["geocent_time"]) < 0.05
+
+
+@pytest.mark.bilby
+def test_bilby_dynesty_marginalized_smoke(bilby_setup, sur, tmp_path):
+    """End-to-end dynesty + time/distance marginalization + npool=2 smoke test."""
+    bilby, _, ifos, inj = bilby_setup
+    from eccsur.bilby_plugin import make_bilby_waveform_generator
+
+    sur_path = tmp_path / "toy_sur.npz"
+    sur.save(sur_path)
+    wfg = make_bilby_waveform_generator(str(sur_path), duration=DURATION, sampling_frequency=FS, minimum_frequency=20.0)
+    priors = bilby.core.prior.PriorDict()
+    for k, v in inj.items():
+        priors[k] = bilby.core.prior.DeltaFunction(v, name=k)
+    priors["eccentricity"] = bilby.core.prior.Uniform(0.0, 0.11, name="eccentricity")
+    priors["mean_anomaly"] = bilby.core.prior.Uniform(0.0, 2.0 * np.pi, name="mean_anomaly", boundary="periodic")
+    priors["luminosity_distance"] = bilby.core.prior.Uniform(200.0, 800.0, name="luminosity_distance")
+    priors["geocent_time"] = bilby.core.prior.Uniform(
+        inj["geocent_time"] - 0.02, inj["geocent_time"] + 0.02, name="geocent_time"
+    )
+    like = bilby.gw.likelihood.GravitationalWaveTransient(
+        ifos, wfg, priors=priors,
+        time_marginalization=True, distance_marginalization=True, phase_marginalization=False,
+        jitter_time=True, distance_marginalization_lookup_table=str(tmp_path / "dl_smoke.npz"),
+    )
+    res = bilby.run_sampler(
+        likelihood=like, priors=priors, sampler="dynesty",
+        nlive=30, dlogz=2.0, sample="rwalk", walks=6, maxmcmc=500, npool=2,
+        check_point_plot=False, print_method="interval-60", outdir=str(tmp_path), label="smoke",
+        save=False, plot=False, verbose=False, seed=42,
+    )
+    assert np.isfinite(res.log_evidence) and len(res.posterior) > 20

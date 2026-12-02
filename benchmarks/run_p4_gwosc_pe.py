@@ -165,11 +165,13 @@ def _whiten_bandpass(strain_td: np.ndarray, fs: float, psd_freqs: np.ndarray, ps
     return filtfilt(b, a, wt)
 
 
-def _analyze_event(sur_path: str, event: dict, *, nlive: int = 250, npool: int = 2) -> tuple[dict, dict]:
+def _analyze_event(sur_path: str, event: dict, *, model_kind: str = "both",
+                   nlive: int = 180, npool: int = 4) -> tuple[dict, dict | None]:
     import bilby
 
-    bilby.core.utils.logger.setLevel("ERROR")
-    duration, fs, f_low, f_high = 4.0, 2048.0, 20.0, 512.0
+    bilby.core.utils.logger.setLevel("INFO")
+    duration, fs, f_low, f_high = 4.0, 1024.0, 20.0, 512.0
+    sur_path = str(Path(sur_path).resolve())
     sur = Surrogate.load(sur_path)
     tc = float(event["gps"])
 
@@ -180,7 +182,7 @@ def _analyze_event(sur_path: str, event: dict, *, nlive: int = 250, npool: int =
     fid["chirp_mass"] = (m1_f * m2_f) ** 0.6 / ((m1_f + m2_f) ** 0.2)
     fid["mass_ratio"] = m2_f / m1_f
 
-    def run_model(eccentric: bool, seed: int) -> tuple[dict, dict]:
+    def run_model(eccentric: bool, seed: int, dl_cache: str) -> tuple[dict, dict]:
         priors = bilby.core.prior.PriorDict(conversion_function=_mc_q_to_m1_m2)
         priors["chirp_mass"] = bilby.core.prior.Uniform(*event["mc_prior"], name="chirp_mass")
         priors["mass_ratio"] = bilby.core.prior.Uniform(1.0 / 3.0 + 1e-4, 1.0, name="mass_ratio")
@@ -203,16 +205,10 @@ def _analyze_event(sur_path: str, event: dict, *, nlive: int = 250, npool: int =
         priors["phase"] = bilby.core.prior.Uniform(0.0, 2.0 * np.pi, name="phase", boundary="periodic")
         priors["geocent_time"] = bilby.core.prior.Uniform(tc - 0.1, tc + 0.1, name="geocent_time")
 
-        fid_use = dict(fid)
-        if not eccentric:
-            fid_use["eccentricity"] = 0.0
-            fid_use["mean_anomaly"] = 0.0
-
-        wfg = make_bilby_waveform_generator(sur, duration=duration, sampling_frequency=fs, minimum_frequency=f_low)
+        wfg = make_bilby_waveform_generator(sur_path, duration=duration, sampling_frequency=fs, minimum_frequency=f_low)
         wfg.parameter_conversion = _wfg_conversion
         # Analytic time + distance marginalisation are BOTH 100% exact for 4-mode waveforms
-        # (h(t_c, D_L) = (D_0 / D_L) h(0, D_0) exp(-2 pi i f t_c)) and remove the narrow
-        # coalescence-time & distance-inclination ridges, speeding up dynesty by ~10x!
+        # (h(t_c, D_L) = (D_0 / D_L) h(0, D_0) exp(-2 pi i f t_c)).
         t0 = time.perf_counter()
         with tempfile.TemporaryDirectory() as tmp:
             like = bilby.gw.likelihood.GravitationalWaveTransient(
@@ -223,22 +219,25 @@ def _analyze_event(sur_path: str, event: dict, *, nlive: int = 250, npool: int =
                 phase_marginalization=False,
                 distance_marginalization=True,
                 jitter_time=True,
-                distance_marginalization_lookup_table=f"{tmp}/dl_lookup.npz",
+                distance_marginalization_lookup_table=dl_cache,
             )
             res = bilby.run_sampler(
                 likelihood=like,
                 priors=priors,
                 sampler="dynesty",
                 nlive=nlive,
-                dlogz=0.4,
-                sample="acceptance-walk",
-                naccept=25,
+                dlogz=0.45,
+                sample="rwalk",
+                walks=20,
+                maxmcmc=2500,
                 npool=npool,
+                check_point_plot=False,
+                print_method="interval-60",
                 outdir=tmp,
                 label=f"{event['name']}_{'ecc' if eccentric else 'circ'}",
                 save=False,
                 plot=False,
-                verbose=False,
+                verbose=True,
                 seed=seed,
             )
             elapsed = time.perf_counter() - t0
@@ -331,31 +330,61 @@ def _analyze_event(sur_path: str, event: dict, *, nlive: int = 250, npool: int =
             summary["chi_eff_samples_preview"] = chi_eff[:: max(1, len(chi_eff) // 400)].tolist()
         return summary, best_p
 
-    print(f"  Running Bilby quasi-circular PE on real {event['name']} data...", flush=True)
-    circ_s, _ = run_model(eccentric=False, seed=101)
-    print(f"    circ done ({circ_s['elapsed_seconds']:.1f}s): SNR={circ_s['matched_filter_network_snr']:.1f}, "
-          f"M_det={circ_s['M_tot_det']['median']:.1f}, χ_eff={circ_s['chi_eff']['median']:+.3f}, lnZ={circ_s['log_bayes_factor_signal']:.1f}", flush=True)
+    circ_s, ecc_s, best_ecc_p = None, None, None
+    with tempfile.TemporaryDirectory() as dl_tmp:
+        dl_cache = f"{dl_tmp}/{event['name']}_dl.npz"
+        if model_kind in ("both", "circ"):
+            print(f"  Running Bilby quasi-circular PE on real {event['name']} data...", flush=True)
+            circ_s, _ = run_model(eccentric=False, seed=101, dl_cache=dl_cache)
+            print(f"    circ done ({circ_s['elapsed_seconds']:.1f}s): SNR={circ_s['matched_filter_network_snr']:.1f}, "
+                  f"M_det={circ_s['M_tot_det']['median']:.1f}, χ_eff={circ_s['chi_eff']['median']:+.3f}, lnZ={circ_s['log_bayes_factor_signal']:.1f}", flush=True)
 
-    print(f"  Running Bilby eccentric 4-mode PE on real {event['name']} data...", flush=True)
-    ecc_s, best_ecc_p = run_model(eccentric=True, seed=202)
-    ln_bf = float(ecc_s["log_evidence"] - circ_s["log_evidence"])
-    print(f"    ecc  done ({ecc_s['elapsed_seconds']:.1f}s): SNR={ecc_s['matched_filter_network_snr']:.1f}, "
-          f"M_det={ecc_s['M_tot_det']['median']:.1f}, χ_eff={ecc_s['chi_eff']['median']:+.3f}, "
-          f"e_ref<90%={ecc_s['e_ref']['q90']:.3f} (e_20Hz<{ecc_s['e_20Hz_90pct_ul']:.3f}), lnBF(ecc/circ)={ln_bf:+.2f}", flush=True)
+        if model_kind in ("both", "ecc"):
+            print(f"  Running Bilby eccentric 4-mode PE on real {event['name']} data...", flush=True)
+            ecc_s, best_ecc_p = run_model(eccentric=True, seed=202, dl_cache=dl_cache)
+            print(f"    ecc  done ({ecc_s['elapsed_seconds']:.1f}s): SNR={ecc_s['matched_filter_network_snr']:.1f}, "
+                  f"M_det={ecc_s['M_tot_det']['median']:.1f}, χ_eff={ecc_s['chi_eff']['median']:+.3f}, "
+                  f"e_ref<90%={ecc_s['e_ref']['q90']:.3f} (e_20Hz<{ecc_s['e_20Hz_90pct_ul']:.3f}), lnZ={ecc_s['log_bayes_factor_signal']:.1f}", flush=True)
 
-    # Prepare whitened H1 data vs max-likelihood eccsur waveform for overlay plot!
-    wfg_plot = make_bilby_waveform_generator(sur, duration=duration, sampling_frequency=fs, minimum_frequency=f_low)
-    wfg_plot.parameter_conversion = _wfg_conversion
-    pols_best = wfg_plot.frequency_domain_strain(best_ecc_p)
-    h1 = ifos[0]
-    h1_model_fd = h1.get_detector_response(pols_best, best_ecc_p)
-    n_td = int(round(duration * fs))
-    h1_model_td = np.fft.irfft(h1_model_fd, n=n_td) * fs
-    ts_h1, psd_h1 = raw_series[h1.name]
-    data_wh = _whiten_bandpass(ts_h1.value, fs, psd_h1.frequencies.value, psd_h1.value)
-    mod_wh = _whiten_bandpass(h1_model_td, fs, psd_h1.frequencies.value, psd_h1.value)
-    t_rel = ts_h1.times.value - tc
-    vis = (t_rel >= -0.18) & (t_rel <= 0.05)
+    ln_bf = float(ecc_s["log_evidence"] - circ_s["log_evidence"]) if (circ_s and ecc_s) else float("nan")
+    if circ_s and ecc_s:
+        print(f"    lnBF(ecc/circ) = {ln_bf:+.2f}", flush=True)
+
+    overlay_json, overlay = None, None
+    if ecc_s is not None and best_ecc_p is not None:
+        # Prepare whitened H1 data vs max-likelihood eccsur waveform for overlay plot!
+        wfg_plot = make_bilby_waveform_generator(sur_path, duration=duration, sampling_frequency=fs, minimum_frequency=f_low)
+        wfg_plot.parameter_conversion = _wfg_conversion
+        pols_best = wfg_plot.frequency_domain_strain(best_ecc_p)
+        h1 = ifos[0]
+        h1_model_fd = h1.get_detector_response(pols_best, best_ecc_p)
+        n_td = int(round(duration * fs))
+        h1_model_td = np.fft.irfft(h1_model_fd, n=n_td) * fs
+        ts_h1, psd_h1 = raw_series[h1.name]
+        data_wh = _whiten_bandpass(ts_h1.value, fs, psd_h1.frequencies.value, psd_h1.value)
+        mod_wh = _whiten_bandpass(h1_model_td, fs, psd_h1.frequencies.value, psd_h1.value)
+        t_rel = ts_h1.times.value - tc
+        vis = (t_rel >= -0.18) & (t_rel <= 0.05)
+        overlay_json = {
+            "ifo": h1.name,
+            "t_rel": t_rel[vis].tolist(),
+            "data_wh": data_wh[vis].tolist(),
+            "model_wh": mod_wh[vis].tolist(),
+        }
+        overlay = {
+            "name": event["name"],
+            "ifo": h1.name,
+            "t_rel": t_rel[vis],
+            "data_wh": data_wh[vis],
+            "model_wh": mod_wh[vis],
+            "e_samples": np.asarray(ecc_s["e_samples_preview"]),
+            "e_q90": ecc_s["e_ref"]["q90"],
+            "e_20hz_q90": ecc_s["e_20Hz_90pct_ul"],
+            "ln_bf": ln_bf,
+            "snr": ecc_s["matched_filter_network_snr"],
+            "m_det": ecc_s["M_tot_det"]["median"],
+            "chi_eff": ecc_s["chi_eff"]["median"],
+        }
 
     ev_report = {
         "event": event["name"],
@@ -365,26 +394,7 @@ def _analyze_event(sur_path: str, event: dict, *, nlive: int = 250, npool: int =
         "ln_bf_ecc_over_circ": ln_bf,
         "circular": circ_s,
         "eccentric": ecc_s,
-        "overlay": {
-            "ifo": h1.name,
-            "t_rel": t_rel[vis].tolist(),
-            "data_wh": data_wh[vis].tolist(),
-            "model_wh": mod_wh[vis].tolist(),
-        },
-    }
-    overlay = {
-        "name": event["name"],
-        "ifo": h1.name,
-        "t_rel": t_rel[vis],
-        "data_wh": data_wh[vis],
-        "model_wh": mod_wh[vis],
-        "e_samples": np.asarray(ecc_s["e_samples_preview"]),
-        "e_q90": ecc_s["e_ref"]["q90"],
-        "e_20hz_q90": ecc_s["e_20Hz_90pct_ul"],
-        "ln_bf": ln_bf,
-        "snr": ecc_s["matched_filter_network_snr"],
-        "m_det": ecc_s["M_tot_det"]["median"],
-        "chi_eff": ecc_s["chi_eff"]["median"],
+        "overlay": overlay_json,
     }
     return ev_report, overlay
 
@@ -434,45 +444,110 @@ def _plot_p4(overlays: list[dict], path: Path) -> None:
     plt.close(fig)
 
 
+def _merge_p4(in_dir: Path, out: Path) -> None:
+    by_event: dict[str, dict] = {}
+    for p in sorted(in_dir.rglob("p4_gwosc_*.json")):
+        d = json.loads(p.read_text())
+        for ev in d.get("events", []):
+            name = ev["event"]
+            cur = by_event.setdefault(name, {
+                "event": name,
+                "gps": ev["gps"],
+                "detectors": ev["detectors"],
+                "published_ref": ev["published_ref"],
+                "ln_bf_ecc_over_circ": float("nan"),
+                "circular": None,
+                "eccentric": None,
+                "overlay": None,
+            })
+            if ev.get("circular") is not None:
+                cur["circular"] = ev["circular"]
+            if ev.get("eccentric") is not None:
+                cur["eccentric"] = ev["eccentric"]
+            if ev.get("overlay") is not None:
+                cur["overlay"] = ev["overlay"]
+
+    order = [e["name"] for e in EVENTS]
+    reports, overlays = [], []
+    for name in order:
+        if name not in by_event:
+            continue
+        cur = by_event[name]
+        if cur["circular"] and cur["eccentric"]:
+            cur["ln_bf_ecc_over_circ"] = float(cur["eccentric"]["log_evidence"] - cur["circular"]["log_evidence"])
+        reports.append(cur)
+        if cur["eccentric"] and cur["overlay"]:
+            ov_j = cur["overlay"]
+            ecc_s = cur["eccentric"]
+            overlays.append({
+                "name": name,
+                "ifo": ov_j["ifo"],
+                "t_rel": np.asarray(ov_j["t_rel"]),
+                "data_wh": np.asarray(ov_j["data_wh"]),
+                "model_wh": np.asarray(ov_j["model_wh"]),
+                "e_samples": np.asarray(ecc_s["e_samples_preview"]),
+                "e_q90": ecc_s["e_ref"]["q90"],
+                "e_20hz_q90": ecc_s["e_20Hz_90pct_ul"],
+                "ln_bf": cur["ln_bf_ecc_over_circ"],
+                "snr": ecc_s["matched_filter_network_snr"],
+                "m_det": ecc_s["M_tot_det"]["median"],
+                "chi_eff": ecc_s["chi_eff"]["median"],
+            })
+
+    full_report = {"n_events": len(reports), "events": reports}
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "p4_gwosc_real_events.json").write_text(json.dumps(full_report, indent=2))
+    if overlays:
+        _plot_p4(overlays, out / "p4_gwosc_real_events.png")
+    print(f"=== Merged Pillar 4 ({len(reports)} real GWOSC events) ===", flush=True)
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--model", required=True, help="5-D 4-mode TEOB surrogate .npz")
+    ap.add_argument("--model", required=False, help="5-D 4-mode TEOB surrogate .npz")
     ap.add_argument("--out", required=True)
     ap.add_argument("--events", nargs="+", default=["GW150914", "GW170814", "GW190521_074359"])
-    ap.add_argument("--nlive", type=int, default=220)
+    ap.add_argument("--model-kind", choices=["both", "circ", "ecc"], default="both")
+    ap.add_argument("--merge-dir", default=None, help="merge single-event/single-model P4 JSONs and plot")
+    ap.add_argument("--nlive", type=int, default=180)
     ap.add_argument("--jobs", type=int, default=4)
     args = ap.parse_args()
 
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
-    t_wall = time.perf_counter()
+    if args.merge_dir:
+        _merge_p4(Path(args.merge_dir), out)
+        return
+    if not args.model:
+        raise ValueError("--model is required unless --merge-dir is set")
 
+    t_wall = time.perf_counter()
     selected = [ev for ev in EVENTS if ev["name"] in set(args.events)]
     if not selected:
         raise ValueError(f"no known events selected from {args.events}")
 
     reports, overlays = [], []
     for ev in selected:
-        print(f"\n=== Analyzing real GWOSC event: {ev['name']} ===", flush=True)
-        try:
-            rep, ov = _analyze_event(args.model, ev, nlive=args.nlive, npool=args.jobs)
-            reports.append(rep)
+        print(f"\n=== Analyzing real GWOSC event: {ev['name']} (model={args.model_kind}) ===", flush=True)
+        rep, ov = _analyze_event(args.model, ev, model_kind=args.model_kind, nlive=args.nlive, npool=args.jobs)
+        reports.append(rep)
+        if ov is not None:
             overlays.append(ov)
-        except Exception as exc:
-            print(f"  ERROR on {ev['name']}: {type(exc).__name__}: {exc}", flush=True)
-
-    if not reports:
-        raise RuntimeError("all GWOSC event analyses failed")
 
     full_report = {
         "n_events": len(reports),
+        "model_kind": args.model_kind,
         "total_wall_seconds": time.perf_counter() - t_wall,
         "events": reports,
     }
-    stem = f"p4_gwosc_{reports[0]['event']}" if len(reports) == 1 else "p4_gwosc_real_events"
+    if len(reports) == 1:
+        stem = f"p4_gwosc_{reports[0]['event']}_{args.model_kind}"
+    else:
+        stem = "p4_gwosc_real_events"
     (out / f"{stem}.json").write_text(json.dumps(full_report, indent=2))
-    _plot_p4(overlays, out / f"{stem}.png")
-    print(f"\n=== Pillar 4 complete ({len(reports)} real GWOSC events) in {time.perf_counter()-t_wall:.1f} s ===", flush=True)
+    if overlays:
+        _plot_p4(overlays, out / f"{stem}.png")
+    print(f"\n=== Pillar 4 complete ({len(reports)} events, {args.model_kind}) in {time.perf_counter()-t_wall:.1f} s ===", flush=True)
 
 
 if __name__ == "__main__":

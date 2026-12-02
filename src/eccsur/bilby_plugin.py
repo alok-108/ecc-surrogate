@@ -63,10 +63,18 @@ _SURROGATE_CACHE: dict[str, Surrogate] = {}
 def _resolve_surrogate(surrogate: Surrogate | str | Path) -> Surrogate:
     if isinstance(surrogate, Surrogate):
         return surrogate
+    if isinstance(surrogate, str):
+        cached = _SURROGATE_CACHE.get(surrogate)
+        if cached is not None:
+            return cached
     key = str(Path(surrogate).resolve())
-    if key not in _SURROGATE_CACHE:
-        _SURROGATE_CACHE[key] = Surrogate.load(key)
-    return _SURROGATE_CACHE[key]
+    cached = _SURROGATE_CACHE.get(key)
+    if cached is None:
+        cached = Surrogate.load(key)
+        _SURROGATE_CACHE[key] = cached
+    if isinstance(surrogate, str):
+        _SURROGATE_CACHE[surrogate] = cached
+    return cached
 
 
 def _bilby_to_surrogate_params(
@@ -126,6 +134,24 @@ def _geometric_polarizations(sur: Surrogate, free: dict, theta_jn: float, phase:
     return wf.t, hp * w, hc * w
 
 
+def _interp_uniform_cubic(t0: float, dt: float, hp_g: np.ndarray, hc_g: np.ndarray,
+                          tq: np.ndarray, scale: float) -> tuple[np.ndarray, np.ndarray]:
+    """4-point cubic Lagrange interpolation on a uniform time grid (~10x faster than CubicSpline)."""
+    u = (tq - t0) / dt
+    i = np.clip(np.floor(u).astype(np.intp), 1, len(hp_g) - 3)
+    s = u - i
+    sm1 = s - 1.0
+    sm2 = s - 2.0
+    sp1 = s + 1.0
+    w_m1 = (-scale / 6.0) * s * sm1 * sm2
+    w_0 = (0.5 * scale) * sp1 * sm1 * sm2
+    w_1 = (-0.5 * scale) * sp1 * s * sm2
+    w_2 = (scale / 6.0) * sp1 * s * sm1
+    hp_q = w_m1 * hp_g[i - 1] + w_0 * hp_g[i] + w_1 * hp_g[i + 1] + w_2 * hp_g[i + 2]
+    hc_q = w_m1 * hc_g[i - 1] + w_0 * hc_g[i] + w_1 * hc_g[i + 1] + w_2 * hc_g[i + 2]
+    return hp_q, hc_q
+
+
 def _cyclic_strain(sur: Surrogate, free: dict, m_tot: float, distance: float, theta_jn: float,
                    phase: float, n: int, dt: float, kwargs: dict):
     """Physical h+, hx on a cyclic buffer of ``n`` samples spaced ``dt`` s, peak at index 0.
@@ -148,10 +174,14 @@ def _cyclic_strain(sur: Surrogate, free: dict, m_tot: float, distance: float, th
     inside = (t_eff >= t_s[0]) & (t_eff <= t_s[-1])
     hp = np.zeros(n)
     hc = np.zeros(n)
-    # Single vectorised spline solves one tridiagonal system for both polarisations (exact).
-    vals = scale * CubicSpline(t_s, np.column_stack((hp_g, hc_g)), axis=0)(t_eff[inside])
-    hp[inside] = vals[:, 0]
-    hc[inside] = vals[:, 1]
+    tq = t_eff[inside]
+    dt_s = float(t_s[1] - t_s[0])
+    if len(t_s) >= 4 and abs((t_s[-1] - t_s[0]) - (len(t_s) - 1) * dt_s) <= 1e-6 * dt_s:
+        hp[inside], hc[inside] = _interp_uniform_cubic(float(t_s[0]), dt_s, hp_g, hc_g, tq, scale)
+    else:
+        vals = scale * CubicSpline(t_s, np.column_stack((hp_g, hc_g)), axis=0)(tq)
+        hp[inside] = vals[:, 0]
+        hc[inside] = vals[:, 1]
     return hp, hc
 
 
@@ -294,8 +324,11 @@ def make_bilby_waveform_generator(
     except ImportError as exc:
         raise ImportError("make_bilby_waveform_generator requires `pip install bilby`") from exc
 
-    sur = _resolve_surrogate(surrogate)
-    wf_args = {"surrogate": sur, "minimum_frequency": float(minimum_frequency)}
+    # Keep file paths as strings so Bilby multiprocessing (npool > 1) never pickles large
+    # surrogate arrays across workers; each worker caches Surrogate.load(path) once.
+    sur_ref: Surrogate | str = str(Path(surrogate).resolve()) if isinstance(surrogate, (str, Path)) else surrogate
+    _resolve_surrogate(sur_ref)
+    wf_args = {"surrogate": sur_ref, "minimum_frequency": float(minimum_frequency)}
     if extra_waveform_arguments:
         wf_args.update(extra_waveform_arguments)
 

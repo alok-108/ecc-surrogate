@@ -404,6 +404,22 @@ class Surrogate:
         if not self.hm_bases:
             return a, p, None
         hm: dict[tuple[int, int], np.ndarray] = {}
+        e1 = np.exp(-0.5j * p)
+        e_cache: dict[int, np.ndarray] = {1: e1}
+
+        def _exp_m(m: int) -> np.ndarray:
+            if m not in e_cache:
+                if m == 2:
+                    e_cache[2] = e1 * e1
+                elif m == 3:
+                    e_cache[3] = _exp_m(2) * e1
+                elif m == 4:
+                    e2 = _exp_m(2)
+                    e_cache[4] = e2 * e2
+                else:
+                    e_cache[m] = np.exp(-0.5j * m * p)
+            return e_cache[m]
+
         col = p_end
         for lm in self._even_hm_modes:
             re_b, im_b = self.hm_bases[lm]
@@ -411,7 +427,7 @@ class Surrogate:
             col += re_b.rank
             im_co = im_b.reconstruct(c[:, col : col + im_b.rank])
             col += im_b.rank
-            hm[lm] = from_coorbital(re_co + 1j * im_co, p, lm[1])
+            hm[lm] = (re_co + 1j * im_co) * _exp_m(lm[1])
         if self._odd_hm_rbf is not None and self._odd_hm_modes:
             c_odd = self._odd_hm_rbf(self._odd_features(X))
             col_o = 0
@@ -421,7 +437,7 @@ class Surrogate:
                 col_o += re_b.rank
                 im_co = im_b.reconstruct(c_odd[:, col_o : col_o + im_b.rank])
                 col_o += im_b.rank
-                hm[lm] = from_coorbital(re_co + 1j * im_co, p, lm[1])
+                hm[lm] = (re_co + 1j * im_co) * _exp_m(lm[1])
         # Preserve deterministic ordering matching self.hm_bases.
         hm = {lm: hm[lm] for lm in self.hm_bases}
         return a, p, hm

@@ -41,6 +41,18 @@ on:
         description: "Run Pillars 2, 3 & 4 in parallel (SXS competitors, Bilby H1-L1-V1-A1 PE & P-P, real GWOSC events)"
         type: boolean
         default: false
+      run_v20_p2:
+        description: "Run Pillar 2 only (SXS NR multi-model benchmark with SEOBNRv5EHM + gwNRHME)"
+        type: boolean
+        default: false
+      run_v20_p3:
+        description: "Run Pillar 3 only (sharded Bilby H1-L1-V1-A1 spin-bias ladder, SXS NR injections, P-P)"
+        type: boolean
+        default: false
+      run_v20_p4:
+        description: "Run Pillar 4 only (sharded real GWOSC open-data events circ & ecc)"
+        type: boolean
+        default: false
       p1_run_id:
         description: "GitHub Actions run ID containing bench-v20-p1-peters checkpoint (for Pillars 2, 3, 4)"
         type: string
@@ -52,10 +64,14 @@ permissions:
 
 env:
   TEOB_TAG: v1.1.2-Dali
+  OMP_NUM_THREADS: "1"
+  OPENBLAS_NUM_THREADS: "1"
+  MKL_NUM_THREADS: "1"
+  NUMEXPR_NUM_THREADS: "1"
 
 jobs:
   convergence:
-    if: ${{ !inputs.only_crosscheck && !inputs.only_v04_science && !inputs.run_v10_complete && !inputs.run_v20_p1 && !inputs.run_v20_p234 }}
+    if: ${{ !inputs.only_crosscheck && !inputs.only_v04_science && !inputs.run_v10_complete && !inputs.run_v20_p1 && !inputs.run_v20_p234 && !inputs.run_v20_p2 && !inputs.run_v20_p3 && !inputs.run_v20_p4 }}
     runs-on: ubuntu-latest
     timeout-minutes: 120
     strategy:
@@ -86,7 +102,7 @@ jobs:
           path: results/
 
   crosscheck:
-    if: ${{ !inputs.only_v04_science && !inputs.run_v10_complete && !inputs.run_v20_p1 && !inputs.run_v20_p234 && (inputs.only_crosscheck || contains(inputs.experiments, 'reference')) }}
+    if: ${{ !inputs.only_v04_science && !inputs.run_v10_complete && !inputs.run_v20_p1 && !inputs.run_v20_p234 && !inputs.run_v20_p2 && !inputs.run_v20_p3 && !inputs.run_v20_p4 && (inputs.only_crosscheck || contains(inputs.experiments, 'reference')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -113,7 +129,7 @@ jobs:
 
   summary:
     needs: convergence
-    if: ${{ always() && !inputs.only_crosscheck && !inputs.only_v04_science && !inputs.run_v10_complete && !inputs.run_v20_p1 && !inputs.run_v20_p234 }}
+    if: ${{ always() && !inputs.only_crosscheck && !inputs.only_v04_science && !inputs.run_v10_complete && !inputs.run_v20_p1 && !inputs.run_v20_p234 && !inputs.run_v20_p2 && !inputs.run_v20_p3 && !inputs.run_v20_p4 }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -256,7 +272,7 @@ jobs:
           path: results/p1/
 
   v20-p2-sxs-competitors:
-    if: ${{ inputs.run_v20_p234 }}
+    if: ${{ inputs.run_v20_p234 || inputs.run_v20_p2 }}
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
@@ -272,33 +288,78 @@ jobs:
           if [ -n "${{ inputs.p1_run_id }}" ]; then
             gh run download "${{ inputs.p1_run_id }}" -n bench-v20-p1-peters -D p1_ckpt
           fi
-      - name: Install GSL, SWIG, TEOBResumS-Dali, SXS, and competitor waveform packages
+      - name: Install GSL, SWIG, TEOBResumS-Dali, SXS, SEOBNRv5EHM, and gwNRHME
         run: |
           sudo apt-get update && sudo apt-get install -y libgsl-dev swig
-          python -m pip install --upgrade pip setuptools numpy cython
+          python -m pip install --upgrade pip
+          pip install "setuptools<75" wheel cython "numpy<2.3"
           git clone --depth 1 --branch "$TEOB_TAG" https://github.com/teobresums/teobresums.git /tmp/teobresums
-          (cd /tmp/teobresums/Python && pip install .)
+          (cd /tmp/teobresums/Python && pip install --no-build-isolation .)
           pip install -e ".[dev]" sxs
           pip install gw_eccentricity || true
-          pip install pyseobnr || true
+          pip install --no-build-isolation pygsl_lite || true
+          pip install --no-build-isolation pyseobnr || pip install pyseobnr || true
           pip install gwModels gwsurrogate || true
+          python -c "import pyseobnr; print('pyseobnr OK:', pyseobnr.__file__)" || true
       - name: Run Pillar 2 independent multi-model SXS NR benchmark
         run: |
           MODEL_ARG=""
           if [ -f p1_ckpt/surrogate_v2_teob_dali_5d_4mode.npz ]; then
             MODEL_ARG="--model p1_ckpt/surrogate_v2_teob_dali_5d_4mode.npz"
           fi
-          python benchmarks/compare_competitors_sxs.py $MODEL_ARG --out results/p2 --jobs "$(nproc)" --max-sxs 16
+          python benchmarks/compare_competitors_sxs.py $MODEL_ARG --out results/p2 --jobs "$(nproc)" --max-sxs 18
       - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: bench-v20-p2-sxs
           path: results/p2/
 
-  v20-p3a-ladder-nr:
-    if: ${{ inputs.run_v20_p234 }}
+  v20-p3a-ladder:
+    if: ${{ inputs.run_v20_p234 || inputs.run_v20_p3 }}
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        e_idx: [0, 1, 2, 3, 4, 5]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Download Pillar 1 v2.0 checkpoint
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          mkdir -p p1_ckpt
+          gh run download "${{ inputs.p1_run_id }}" -n bench-v20-p1-peters -D p1_ckpt
+      - name: Install GSL, TEOBResumS-Dali, and Bilby
+        run: |
+          sudo apt-get update && sudo apt-get install -y libgsl-dev
+          python -m pip install --upgrade pip setuptools numpy
+          git clone --depth 1 --branch "$TEOB_TAG" https://github.com/teobresums/teobresums.git /tmp/teobresums
+          (cd /tmp/teobresums/Python && pip install .)
+          pip install -e ".[dev,pe]"
+      - name: Run Pillar 3A nonlinear spin-bias ladder point ${{ matrix.e_idx }}
+        run: |
+          python benchmarks/run_p3_bilby_pe_pp.py \
+            --mode ladder_point --e-idx "${{ matrix.e_idx }}" \
+            --model p1_ckpt/surrogate_v2_teob_dali_5d_4mode.npz \
+            --out results/p3a --jobs "$(nproc)" --ladder-snr 35 --nlive 150
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: bench-v20-p3a-${{ matrix.e_idx }}
+          path: results/p3a/
+
+  v20-p3b-sxs-nr:
+    if: ${{ inputs.run_v20_p234 || inputs.run_v20_p3 }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        nr_idx: [0, 1, 2]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -317,22 +378,26 @@ jobs:
           git clone --depth 1 --branch "$TEOB_TAG" https://github.com/teobresums/teobresums.git /tmp/teobresums
           (cd /tmp/teobresums/Python && pip install .)
           pip install -e ".[dev,pe]" sxs
-      - name: Run Pillar 3A+3B nonlinear spin-bias ladder & noisy SXS NR injections
+      - name: Run Pillar 3B noisy SXS NR injection ${{ matrix.nr_idx }}
         run: |
           python benchmarks/run_p3_bilby_pe_pp.py \
-            --mode ladder_nr \
+            --mode nr_case --nr-idx "${{ matrix.nr_idx }}" \
             --model p1_ckpt/surrogate_v2_teob_dali_5d_4mode.npz \
-            --out results/p3a --jobs "$(nproc)" --ladder-snr 35 --nlive 150
+            --out results/p3b --jobs "$(nproc)" --nlive 150
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: bench-v20-p3a-ladder-nr
-          path: results/p3a/
+          name: bench-v20-p3b-${{ matrix.nr_idx }}
+          path: results/p3b/
 
   v20-p3c-pp-test:
-    if: ${{ inputs.run_v20_p234 }}
+    if: ${{ inputs.run_v20_p234 || inputs.run_v20_p3 }}
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -348,26 +413,27 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -e ".[dev,pe]"
-      - name: Run Pillar 3C LVK-grade P-P calibration test (N=32 noisy H1-L1-V1-A1)
+      - name: Run Pillar 3C P-P calibration shard ${{ matrix.shard }}/4 (N=32 total)
         run: |
           python benchmarks/run_p3_bilby_pe_pp.py \
-            --mode pp \
+            --mode pp_shard --shard "${{ matrix.shard }}" --n-shards 4 \
             --model p1_ckpt/surrogate_v2_teob_dali_5d_4mode.npz \
-            --out results/p3c --jobs "$(nproc)" --n-pp 32 --nlive-pp 120
+            --out results/p3c --jobs "$(nproc)" --n-pp 32 --nlive-pp 100
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: bench-v20-p3c-pp
+          name: bench-v20-p3c-shard-${{ matrix.shard }}
           path: results/p3c/
 
   v20-p4-gwosc-events:
-    if: ${{ inputs.run_v20_p234 }}
+    if: ${{ inputs.run_v20_p234 || inputs.run_v20_p4 }}
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
         event: ["GW150914", "GW170814", "GW190521_074359"]
+        model_kind: ["circ", "ecc"]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -383,14 +449,14 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -e ".[dev,pe]" gwpy gwosc h5py
-      - name: Run Pillar 4 real GWOSC Bayesian PE (${{ matrix.event }})
+      - name: Run Pillar 4 real GWOSC PE (${{ matrix.event }}, ${{ matrix.model_kind }})
         run: |
           python benchmarks/run_p4_gwosc_pe.py \
             --model p1_ckpt/surrogate_v2_teob_dali_5d_4mode.npz \
-            --events "${{ matrix.event }}" \
-            --out results/p4 --jobs "$(nproc)" --nlive 200
+            --events "${{ matrix.event }}" --model-kind "${{ matrix.model_kind }}" \
+            --out results/p4 --jobs "$(nproc)" --nlive 180
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: bench-v20-p4-${{ matrix.event }}
+          name: bench-v20-p4-${{ matrix.event }}-${{ matrix.model_kind }}
           path: results/p4/

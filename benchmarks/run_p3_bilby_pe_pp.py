@@ -188,17 +188,17 @@ def _run_bilby_rb_pe(
     f_low: float,
     nlive: int = 150,
     dlogz: float = 0.35,
-    naccept: int = 20,
+    walks: int = 18,
+    npool: int = 1,
     vary_extrinsic: bool = True,
+    dl_lookup_path: str | None = None,
     seed: int = 1,
     outdir: str,
     label: str,
 ) -> dict:
     import bilby
 
-    bilby.core.utils.logger.setLevel("ERROR")
-    sur = Surrogate.load(sur_path)
-
+    bilby.core.utils.logger.setLevel("INFO")
     m1_f, m2_f = float(fiducial["mass_1"]), float(fiducial["mass_2"])
     mtot_f = m1_f + m2_f
     q_bilby_f = min(m1_f, m2_f) / max(m1_f, m2_f)
@@ -239,11 +239,11 @@ def _run_bilby_rb_pe(
     if not eccentric:
         fid_rb["eccentricity"] = 0.0
         fid_rb["mean_anomaly"] = 0.0
-    wfg_rb = make_bilby_waveform_generator(sur, duration=duration, sampling_frequency=fs, minimum_frequency=f_low)
+    wfg_rb = make_bilby_waveform_generator(sur_path, duration=duration, sampling_frequency=fs, minimum_frequency=f_low)
     wfg_rb.parameter_conversion = _wfg_conversion
     rb_check_diff = float("nan")
     try:
-        wfg_ex = make_bilby_waveform_generator(sur, duration=duration, sampling_frequency=fs, minimum_frequency=f_low)
+        wfg_ex = make_bilby_waveform_generator(sur_path, duration=duration, sampling_frequency=fs, minimum_frequency=f_low)
         wfg_ex.parameter_conversion = _wfg_conversion
         like_ex = bilby.gw.likelihood.GravitationalWaveTransient(ifos, wfg_ex)
         like_rb = bilby.gw.likelihood.RelativeBinningGravitationalWaveTransient(
@@ -256,10 +256,10 @@ def _run_bilby_rb_pe(
         pass
 
     # Exact analytic time + distance marginalisation (100% valid for 4-mode waveforms!)
-    # removes the narrow geocent_time ridge and speeds up dynesty by ~8x while giving exact
-    # marginalized evidences ln Z and reconstructed (d_L, t_c) posteriors.
-    wfg = make_bilby_waveform_generator(sur, duration=duration, sampling_frequency=fs, minimum_frequency=f_low)
+    # removes the narrow geocent_time ridge and gives exact marginalised evidences ln Z.
+    wfg = make_bilby_waveform_generator(sur_path, duration=duration, sampling_frequency=fs, minimum_frequency=f_low)
     wfg.parameter_conversion = _wfg_conversion
+    dl_cache = dl_lookup_path or f"{outdir}/{label}_dl.npz"
     like = bilby.gw.likelihood.GravitationalWaveTransient(
         interferometers=ifos,
         waveform_generator=wfg,
@@ -268,7 +268,7 @@ def _run_bilby_rb_pe(
         distance_marginalization=vary_extrinsic,
         phase_marginalization=False,
         jitter_time=vary_extrinsic,
-        distance_marginalization_lookup_table=f"{outdir}/{label}_dl.npz",
+        distance_marginalization_lookup_table=dl_cache,
     )
     t0 = time.perf_counter()
     res = bilby.run_sampler(
@@ -277,14 +277,17 @@ def _run_bilby_rb_pe(
         sampler="dynesty",
         nlive=nlive,
         dlogz=dlogz,
-        sample="acceptance-walk",
-        naccept=naccept,
-        npool=1,
+        sample="rwalk",
+        walks=walks,
+        maxmcmc=2000,
+        npool=npool,
+        check_point_plot=False,
+        print_method="interval-60",
         outdir=outdir,
         label=label,
         save=False,
         plot=False,
-        verbose=False,
+        verbose=True,
         seed=seed,
     )
     elapsed = time.perf_counter() - t0
@@ -348,7 +351,8 @@ def _worker_spin_bias_point(task: dict) -> dict:
     sur_path = task["sur_path"]
     e_target = float(task["e_target"])
     snr_target = float(task["snr"])
-    duration, fs, f_low = 4.0, 2048.0, 20.0
+    npool = int(task.get("npool", 1))
+    duration, fs, f_low = 4.0, 1024.0, 20.0
     start_time = 1_200_000_000.0
     sur = Surrogate.load(sur_path)
 
@@ -393,12 +397,14 @@ def _worker_spin_bias_point(task: dict) -> dict:
     truth = {**base, "luminosity_distance": dl_scaled}
 
     with tempfile.TemporaryDirectory() as tmp:
+        shared_dl = f"{tmp}/shared_dl.npz"
         # Zero-noise network injection isolates the EXACT systematic spin bias without noise scatter!
         ifos_c, dets = _configure_aplus_network(bilby, duration, fs, start_time, f_low=f_low, noise_seed=None)
         snr_meas = _inject_external_modes(ifos_c, sur.t, modes_teob, truth, duration, fs, f_low=f_low)
         res_circ = _run_bilby_rb_pe(
             sur_path, ifos_c, truth, eccentric=False, duration=duration, fs=fs, f_low=f_low,
-            nlive=task["nlive"], dlogz=0.3, vary_extrinsic=True, seed=10 + task["idx"],
+            nlive=task["nlive"], dlogz=0.35, walks=18, npool=npool, vary_extrinsic=True,
+            dl_lookup_path=shared_dl, seed=10 + task["idx"],
             outdir=tmp, label=f"circ_{task['idx']}",
         )
 
@@ -406,7 +412,8 @@ def _worker_spin_bias_point(task: dict) -> dict:
         _inject_external_modes(ifos_e, sur.t, modes_teob, truth, duration, fs, f_low=f_low)
         res_ecc = _run_bilby_rb_pe(
             sur_path, ifos_e, truth, eccentric=True, duration=duration, fs=fs, f_low=f_low,
-            nlive=task["nlive"], dlogz=0.3, vary_extrinsic=True, seed=100 + task["idx"],
+            nlive=task["nlive"], dlogz=0.35, walks=18, npool=npool, vary_extrinsic=True,
+            dl_lookup_path=shared_dl, seed=100 + task["idx"],
             outdir=tmp, label=f"ecc_{task['idx']}",
         )
 
@@ -446,7 +453,8 @@ def _worker_sxs_nr_injection(task: dict) -> dict:
     sur_path = task["sur_path"]
     sid = task["sim_id"]
     snr_target = float(task["snr"])
-    duration, fs, f_low = 4.0, 2048.0, 20.0
+    npool = int(task.get("npool", 1))
+    duration, fs, f_low = 4.0, 1024.0, 20.0
     start_time = 1_210_000_000.0
     sur = Surrogate.load(sur_path)
 
@@ -492,19 +500,22 @@ def _worker_sxs_nr_injection(task: dict) -> dict:
     truth = {**base, "luminosity_distance": dl_scaled}
 
     with tempfile.TemporaryDirectory() as tmp:
+        shared_dl = f"{tmp}/shared_nr_dl.npz"
         # REAL COLOURED GAUSSIAN NOISE injection!
         ifos_e, dets = _configure_aplus_network(bilby, duration, fs, start_time, f_low=f_low, noise_seed=500 + task["idx"])
         snr_meas = _inject_external_modes(ifos_e, t_nr_grid, nr_modes, truth, duration, fs, f_low=f_low)
         res_ecc = _run_bilby_rb_pe(
             sur_path, ifos_e, truth, eccentric=True, duration=duration, fs=fs, f_low=f_low,
-            nlive=task["nlive"], dlogz=0.3, vary_extrinsic=True, seed=500 + task["idx"],
+            nlive=task["nlive"], dlogz=0.35, walks=18, npool=npool, vary_extrinsic=True,
+            dl_lookup_path=shared_dl, seed=500 + task["idx"],
             outdir=tmp, label=f"nr_ecc_{task['idx']}",
         )
         ifos_c, _ = _configure_aplus_network(bilby, duration, fs, start_time, f_low=f_low, noise_seed=500 + task["idx"])
         _inject_external_modes(ifos_c, t_nr_grid, nr_modes, truth, duration, fs, f_low=f_low)
         res_circ = _run_bilby_rb_pe(
             sur_path, ifos_c, truth, eccentric=False, duration=duration, fs=fs, f_low=f_low,
-            nlive=task["nlive"], dlogz=0.3, vary_extrinsic=True, seed=600 + task["idx"],
+            nlive=task["nlive"], dlogz=0.35, walks=18, npool=npool, vary_extrinsic=True,
+            dl_lookup_path=shared_dl, seed=600 + task["idx"],
             outdir=tmp, label=f"nr_circ_{task['idx']}",
         )
 
@@ -531,16 +542,37 @@ def _worker_sxs_nr_injection(task: dict) -> dict:
     }
 
 
+def _precompute_pp_dl_lookup(sur_path: str, cache_path: str) -> str:
+    """Build the shared Uniform(450, 1100) distance-marginalization table ONCE for all P-P trials."""
+    import bilby
+
+    if Path(cache_path).exists():
+        return cache_path
+    bilby.core.utils.logger.setLevel("ERROR")
+    duration, fs, f_low = 4.0, 1024.0, 20.0
+    start_time = 1_220_000_000.0
+    ifos, _ = _configure_aplus_network(bilby, duration, fs, start_time, f_low=f_low, noise_seed=None)
+    priors = bilby.core.prior.PriorDict()
+    priors["luminosity_distance"] = bilby.core.prior.Uniform(450.0, 1100.0, name="luminosity_distance")
+    wfg = make_bilby_waveform_generator(sur_path, duration=duration, sampling_frequency=fs, minimum_frequency=f_low)
+    bilby.gw.likelihood.GravitationalWaveTransient(
+        interferometers=ifos, waveform_generator=wfg, priors=priors,
+        time_marginalization=False, distance_marginalization=True, phase_marginalization=False,
+        distance_marginalization_lookup_table=cache_path,
+    )
+    return cache_path
+
+
 def _worker_pp_trial(task: dict) -> dict:
     """Run one noisy multi-detector P-P calibration trial drawn strictly from the PE prior."""
     import bilby
 
     idx = int(task["idx"])
     sur_path = task["sur_path"]
+    dl_cache = task["dl_cache"]
     rng = np.random.default_rng(7000 + idx)
-    duration, fs, f_low = 4.0, 2048.0, 20.0
+    duration, fs, f_low = 4.0, 1024.0, 20.0
     start_time = 1_220_000_000.0 + 10.0 * idx
-    sur = Surrogate.load(sur_path)
 
     # Sample strictly from an interior box prior so the posterior never clips heavily at bounds!
     mc_true = float(rng.uniform(22.0, 32.0))
@@ -565,10 +597,11 @@ def _worker_pp_trial(task: dict) -> dict:
     )
 
     ifos, _ = _configure_aplus_network(bilby, duration, fs, start_time, f_low=f_low, noise_seed=9000 + idx)
-    wfg_inj = make_bilby_waveform_generator(sur, duration=duration, sampling_frequency=fs, minimum_frequency=f_low)
+    wfg_inj = make_bilby_waveform_generator(sur_path, duration=duration, sampling_frequency=fs, minimum_frequency=f_low)
     ifos.inject_signal(waveform_generator=wfg_inj, parameters=truth, raise_error=False)
     snr_net = float(np.sqrt(sum(ifo.meta_data["optimal_SNR"] ** 2 for ifo in ifos)))
 
+    t0 = time.perf_counter()
     with tempfile.TemporaryDirectory() as tmp:
         # Use EXACT same prior as injection distribution for rigorous P-P theorem!
         bilby.core.utils.logger.setLevel("ERROR")
@@ -586,20 +619,22 @@ def _worker_pp_trial(task: dict) -> dict:
         for k in ("ra", "dec", "psi"):
             priors[k] = bilby.core.prior.DeltaFunction(float(truth[k]), name=k)
 
-        wfg_pp = make_bilby_waveform_generator(sur, duration=duration, sampling_frequency=fs, minimum_frequency=f_low)
+        wfg_pp = make_bilby_waveform_generator(sur_path, duration=duration, sampling_frequency=fs, minimum_frequency=f_low)
         wfg_pp.parameter_conversion = _wfg_conversion
         like = bilby.gw.likelihood.GravitationalWaveTransient(
             interferometers=ifos, waveform_generator=wfg_pp, priors=priors,
             time_marginalization=True, distance_marginalization=True, phase_marginalization=False,
-            jitter_time=True, distance_marginalization_lookup_table=f"{tmp}/pp_{idx}_dl.npz",
+            jitter_time=True, distance_marginalization_lookup_table=dl_cache,
         )
         res = bilby.run_sampler(
             likelihood=like, priors=priors, sampler="dynesty",
-            nlive=task["nlive"], dlogz=0.45, sample="acceptance-walk", naccept=15, npool=1,
-            outdir=tmp, label=f"pp_{idx}", save=False, plot=False, verbose=False, seed=7000 + idx,
+            nlive=task["nlive"], dlogz=0.5, sample="rwalk", walks=15, maxmcmc=1500, npool=1,
+            check_point_plot=False, outdir=tmp, label=f"pp_{idx}",
+            save=False, plot=False, verbose=False, seed=7000 + idx,
         )
         post = res.posterior
         dl_rec, _ = _reconstruct_marginalized(post, like)
+    elapsed = time.perf_counter() - t0
     m1 = post["mass_1"].to_numpy() if "mass_1" in post else _mc_q_to_m1_m2(post)["mass_1"].to_numpy()
     m2 = post["mass_2"].to_numpy() if "mass_2" in post else _mc_q_to_m1_m2(post)["mass_2"].to_numpy()
     ce = (m1 * post["a_1"].to_numpy() + m2 * post["a_2"].to_numpy()) / (m1 + m2)
@@ -611,7 +646,7 @@ def _worker_pp_trial(task: dict) -> dict:
         "luminosity_distance": float(np.mean(dl_rec <= dl_true)),
         "theta_jn": float(np.mean(post["theta_jn"].to_numpy() <= iota_true)),
     }
-    return {"idx": idx, "snr": snr_net, "quantiles": quantiles}
+    return {"idx": idx, "snr": snr_net, "elapsed_seconds": elapsed, "quantiles": quantiles}
 
 
 def _plot_p3(report: dict, path: Path) -> None:
@@ -693,16 +728,47 @@ def _plot_p3(report: dict, path: Path) -> None:
     plt.close(fig)
 
 
+LADDER_ES = [0.0, 0.03, 0.06, 0.09, 0.12, 0.15]
+SXS_INJ_IDS = ["SXS:BBH:1355", "SXS:BBH:1364", "SXS:BBH:0089"]
+
+
+def _summarize_pp_trials(pp_trials: list[dict]) -> dict:
+    from scipy.stats import combine_pvalues
+
+    pp_trials = sorted(pp_trials, key=lambda r: r["idx"])
+    param_names = list(pp_trials[0]["quantiles"].keys())
+    quantiles_by_param = {p: [tr["quantiles"][p] for tr in pp_trials] for p in param_names}
+    ks_pvalues = {p: float(kstest(quantiles_by_param[p], "uniform").pvalue) for p in param_names}
+    combined_p = float(combine_pvalues(list(ks_pvalues.values()), method="fisher").pvalue)
+    return {
+        "n_trials": len(pp_trials),
+        "snr_median": float(np.median([tr["snr"] for tr in pp_trials])),
+        "ks_pvalues": ks_pvalues,
+        "combined_pvalue": combined_p,
+        "quantiles_by_param": quantiles_by_param,
+        "trials": pp_trials,
+    }
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--model", required=True, help="5-D 4-mode TEOB surrogate .npz")
     ap.add_argument("--out", required=True)
-    ap.add_argument("--mode", choices=["all", "ladder_nr", "pp"], default="all")
+    ap.add_argument(
+        "--mode",
+        choices=["all", "ladder_nr", "ladder_point", "nr_case", "pp", "pp_shard", "merge"],
+        default="all",
+    )
+    ap.add_argument("--e-idx", type=int, default=0, help="index into LADDER_ES for ladder_point mode")
+    ap.add_argument("--nr-idx", type=int, default=0, help="index into SXS_INJ_IDS for nr_case mode")
+    ap.add_argument("--shard", type=int, default=0, help="shard index for pp_shard mode")
+    ap.add_argument("--n-shards", type=int, default=4, help="total shards for pp_shard mode")
+    ap.add_argument("--in-dir", default=None, help="directory containing shard JSONs for merge mode")
     ap.add_argument("--jobs", type=int, default=4)
     ap.add_argument("--ladder-snr", type=float, default=35.0)
     ap.add_argument("--n-pp", type=int, default=32)
     ap.add_argument("--nlive", type=int, default=150)
-    ap.add_argument("--nlive-pp", type=int, default=120)
+    ap.add_argument("--nlive-pp", type=int, default=100)
     args = ap.parse_args()
 
     # Ensure benchmarks/ is importable for SXS loader helper.
@@ -712,20 +778,115 @@ def main() -> None:
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     t_wall = time.perf_counter()
-    if args.mode in ("all", "ladder_nr"):
+    if args.mode in ("all", "ladder_nr", "ladder_point", "nr_case"):
         check_eccentric_support(0.004)
 
     sur_path = str(Path(args.model).resolve())
     sur = Surrogate.load(sur_path)
 
+    if args.mode == "ladder_point":
+        idx = int(args.e_idx)
+        e_target = LADDER_ES[idx]
+        print(f"=== [3A] Single ladder point idx={idx}, e_target={e_target}, SNR={args.ladder_snr}, npool={args.jobs} ===", flush=True)
+        r = _worker_spin_bias_point({
+            "idx": idx, "sur_path": sur_path, "e_target": e_target,
+            "snr": args.ladder_snr, "nlive": args.nlive, "npool": args.jobs,
+        })
+        print(
+            f"  DONE e_true={r['e_ref_true']:.4f}: lnBF={r['ln_bf_ecc_over_circ']:+6.2f} | "
+            f"circ Δχ_eff={r['circ_delta_chi_eff']:+.4f} ({r['circ_bias_sigma']:.2f}σ) | "
+            f"ecc Δχ_eff={r['ecc_delta_chi_eff']:+.4f}, e_rec={r['ecc_recovered_median']:.4f}±{r['ecc_recovered_std']:.4f} "
+            f"({r['circ_runtime_s']:.0f}s+{r['ecc_runtime_s']:.0f}s)",
+            flush=True,
+        )
+        (out / f"p3a_point_{idx}.json").write_text(json.dumps({"ladder_snr": args.ladder_snr, "row": r}, indent=2))
+        return
+
+    if args.mode == "nr_case":
+        idx = int(args.nr_idx)
+        sid = SXS_INJ_IDS[idx]
+        print(f"=== [3B] Single noisy SXS NR injection idx={idx}, {sid}, SNR=30, npool={args.jobs} ===", flush=True)
+        r = _worker_sxs_nr_injection({
+            "idx": idx, "sur_path": sur_path, "sim_id": sid,
+            "snr": 30.0, "nlive": args.nlive, "npool": args.jobs,
+        })
+        ep = r["ecc_posterior"]
+        print(
+            f"  DONE {r['sim_id']} (SNR={r['network_snr']:.1f}, {r['runtime_s']:.0f}s): lnBF={r['ln_bf_ecc_over_circ']:+6.2f} | "
+            f"e_rec={ep['eccentricity']['median']:.4f}±{ep['eccentricity']['std']:.4f} (ref={r['truth']['e_ref_best_match']:.4f}) | "
+            f"χ_eff={ep['chi_eff']['median']:+.3f}±{ep['chi_eff']['std']:.3f} (true={r['truth']['chi_eff']:+.3f})",
+            flush=True,
+        )
+        (out / f"p3b_nr_{idx}.json").write_text(json.dumps({"row": r}, indent=2))
+        return
+
+    if args.mode == "pp_shard":
+        indices = [i for i in range(args.n_pp) if i % args.n_shards == args.shard]
+        print(f"=== [3C] P-P shard {args.shard}/{args.n_shards} (indices={indices}, jobs={args.jobs}) ===", flush=True)
+        with tempfile.TemporaryDirectory() as cache_dir:
+            print("  Precomputing shared distance-marginalization lookup table once...", flush=True)
+            t_dl = time.perf_counter()
+            dl_cache = _precompute_pp_dl_lookup(sur_path, f"{cache_dir}/pp_shared_dl.npz")
+            print(f"  Lookup table ready in {time.perf_counter() - t_dl:.1f} s.", flush=True)
+            tasks_c = [{"idx": i, "sur_path": sur_path, "nlive": args.nlive_pp, "dl_cache": dl_cache} for i in indices]
+            pp_trials = []
+            with ProcessPoolExecutor(max_workers=min(args.jobs, len(tasks_c))) as ex:
+                futs = [ex.submit(_worker_pp_trial, tk) for tk in tasks_c]
+                for fut in as_completed(futs):
+                    tr = fut.result()
+                    pp_trials.append(tr)
+                    print(
+                        f"  P-P shard {args.shard}: {len(pp_trials)}/{len(indices)} done "
+                        f"(idx={tr['idx']}, SNR={tr['snr']:.1f}, {tr['elapsed_seconds']:.0f}s, wall={time.perf_counter()-t_wall:.0f}s)",
+                        flush=True,
+                    )
+                    # Incremental save after EVERY trial!
+                    (out / f"p3c_pp_shard_{args.shard}.json").write_text(
+                        json.dumps({"shard": args.shard, "trials": sorted(pp_trials, key=lambda x: x["idx"])}, indent=2)
+                    )
+        print(f"=== P-P shard {args.shard} complete in {time.perf_counter() - t_wall:.1f} s ===", flush=True)
+        return
+
+    if args.mode == "merge":
+        in_dir = Path(args.in_dir or out)
+        ladder_rows, nr_rows, pp_trials = [], [], []
+        ladder_snr = args.ladder_snr
+        for p in sorted(in_dir.rglob("p3a_point_*.json")):
+            d = json.loads(p.read_text())
+            ladder_snr = d.get("ladder_snr", ladder_snr)
+            ladder_rows.append(d["row"])
+        ladder_rows.sort(key=lambda r: r["e_target"])
+        for p in sorted(in_dir.rglob("p3b_nr_*.json")):
+            nr_rows.append(json.loads(p.read_text())["row"])
+        nr_rows.sort(key=lambda r: SXS_INJ_IDS.index(r["sim_id"]) if r["sim_id"] in SXS_INJ_IDS else 99)
+        for p in sorted(in_dir.rglob("p3c_pp_shard_*.json")):
+            pp_trials.extend(json.loads(p.read_text())["trials"])
+        cv_ref = cutler_vallisneri_bias(
+            sur, {"q": 2.0, "chi1": 0.2, "chi2": -0.1, "ecc": 0.0, "anomaly": 0.0},
+            [0.0, 0.02, 0.04, 0.06, 0.09, 0.12, 0.15], 60.0, snr=ladder_snr, psd="aplus",
+            inclination=np.deg2rad(45.0), anomaly=1.2,
+        )
+        pp_block = _summarize_pp_trials(pp_trials) if pp_trials else None
+        report = {
+            "mode": "merged",
+            "ladder_snr": ladder_snr,
+            "spin_bias_ladder": ladder_rows,
+            "linear_cv_reference": cv_ref,
+            "sxs_nr_injections": nr_rows,
+            "pp_calibration": pp_block,
+        }
+        (out / "p3_bilby_pe_pp.json").write_text(json.dumps(report, indent=2))
+        if ladder_rows and pp_block:
+            _plot_p3(report, out / "p3_bilby_pe_pp.png")
+        print(f"=== Merged Pillar 3: {len(ladder_rows)} ladder, {len(nr_rows)} NR, {len(pp_trials)} P-P ===", flush=True)
+        return
+
     ladder_rows, cv_ref, nr_rows, pp_block = [], None, [], None
 
     if args.mode in ("all", "ladder_nr"):
-        # --- 3A: Nonlinear Spin-Bias & Bayes Factor Ladder ---
-        ladder_es = [0.0, 0.03, 0.06, 0.09, 0.12, 0.15]
-        print(f"=== [3A] Nonlinear Bilby H1-L1-V1-A1 spin-bias ladder ({len(ladder_es)} points, SNR={args.ladder_snr}) ===", flush=True)
-        tasks_a = [{"idx": i, "sur_path": sur_path, "e_target": e, "snr": args.ladder_snr, "nlive": args.nlive}
-                   for i, e in enumerate(ladder_es)]
+        print(f"=== [3A] Nonlinear Bilby H1-L1-V1-A1 spin-bias ladder ({len(LADDER_ES)} points, SNR={args.ladder_snr}) ===", flush=True)
+        tasks_a = [{"idx": i, "sur_path": sur_path, "e_target": e, "snr": args.ladder_snr, "nlive": args.nlive, "npool": 1}
+                   for i, e in enumerate(LADDER_ES)]
         with ProcessPoolExecutor(max_workers=min(args.jobs, len(tasks_a))) as ex:
             futs = [ex.submit(_worker_spin_bias_point, tk) for tk in tasks_a]
             for fut in as_completed(futs):
@@ -745,16 +906,13 @@ def main() -> None:
             [0.0, 0.02, 0.04, 0.06, 0.09, 0.12, 0.15], 60.0, snr=args.ladder_snr, psd="aplus",
             inclination=np.deg2rad(45.0), anomaly=1.2,
         )
-        # Incremental save after 3A!
         (out / "p3a_spin_bias_ladder.json").write_text(json.dumps({
             "ladder_snr": args.ladder_snr, "spin_bias_ladder": ladder_rows, "linear_cv_reference": cv_ref,
         }, indent=2))
 
-        # --- 3B: Real Noisy SXS NR Injection Recovery ---
-        sxs_inj_ids = ["SXS:BBH:1355", "SXS:BBH:1364", "SXS:BBH:0089"]
-        print(f"\n=== [3B] Real noisy SXS NR 4-mode injection recovery ({sxs_inj_ids}) ===", flush=True)
-        tasks_b = [{"idx": i, "sur_path": sur_path, "sim_id": sid, "snr": 30.0, "nlive": args.nlive}
-                   for i, sid in enumerate(sxs_inj_ids)]
+        print(f"\n=== [3B] Real noisy SXS NR 4-mode injection recovery ({SXS_INJ_IDS}) ===", flush=True)
+        tasks_b = [{"idx": i, "sur_path": sur_path, "sim_id": sid, "snr": 30.0, "nlive": args.nlive, "npool": 1}
+                   for i, sid in enumerate(SXS_INJ_IDS)]
         with ProcessPoolExecutor(max_workers=min(args.jobs, len(tasks_b))) as ex:
             futs = [ex.submit(_worker_sxs_nr_injection, tk) for tk in tasks_b]
             for fut in as_completed(futs):
@@ -767,36 +925,23 @@ def main() -> None:
                     f"χ_eff={ep['chi_eff']['median']:+.3f}±{ep['chi_eff']['std']:.3f} (true={r['truth']['chi_eff']:+.3f})",
                     flush=True,
                 )
-        nr_rows.sort(key=lambda r: sxs_inj_ids.index(r["sim_id"]))
+        nr_rows.sort(key=lambda r: SXS_INJ_IDS.index(r["sim_id"]))
         (out / "p3b_sxs_nr_injections.json").write_text(json.dumps({"sxs_nr_injections": nr_rows}, indent=2))
 
     if args.mode in ("all", "pp"):
-        # --- 3C: LVK-Standard P-P Calibration Test ---
         print(f"\n=== [3C] Bilby H1-L1-V1-A1 P-P calibration test (N={args.n_pp} noisy injections) ===", flush=True)
-        tasks_c = [{"idx": i, "sur_path": sur_path, "nlive": args.nlive_pp} for i in range(args.n_pp)]
-        pp_trials = []
-        with ProcessPoolExecutor(max_workers=args.jobs) as ex:
-            futs = [ex.submit(_worker_pp_trial, tk) for tk in tasks_c]
-            for fut in as_completed(futs):
-                tr = fut.result()
-                pp_trials.append(tr)
-                if len(pp_trials) % 4 == 0 or len(pp_trials) == args.n_pp:
+        with tempfile.TemporaryDirectory() as cache_dir:
+            dl_cache = _precompute_pp_dl_lookup(sur_path, f"{cache_dir}/pp_shared_dl.npz")
+            tasks_c = [{"idx": i, "sur_path": sur_path, "nlive": args.nlive_pp, "dl_cache": dl_cache} for i in range(args.n_pp)]
+            pp_trials = []
+            with ProcessPoolExecutor(max_workers=args.jobs) as ex:
+                futs = [ex.submit(_worker_pp_trial, tk) for tk in tasks_c]
+                for fut in as_completed(futs):
+                    tr = fut.result()
+                    pp_trials.append(tr)
                     print(f"  P-P progress: {len(pp_trials)}/{args.n_pp} complete ({time.perf_counter()-t_wall:.0f}s)", flush=True)
-        pp_trials.sort(key=lambda r: r["idx"])
-
-        param_names = list(pp_trials[0]["quantiles"].keys())
-        quantiles_by_param = {p: [tr["quantiles"][p] for tr in pp_trials] for p in param_names}
-        ks_pvalues = {p: float(kstest(quantiles_by_param[p], "uniform").pvalue) for p in param_names}
-        from scipy.stats import combine_pvalues
-        combined_p = float(combine_pvalues(list(ks_pvalues.values()), method="fisher").pvalue)
-        print(f"  P-P KS p-values: { {k: round(v, 3) for k, v in ks_pvalues.items()} } | combined p={combined_p:.3f}", flush=True)
-        pp_block = {
-            "n_trials": len(pp_trials),
-            "snr_median": float(np.median([tr["snr"] for tr in pp_trials])),
-            "ks_pvalues": ks_pvalues,
-            "combined_pvalue": combined_p,
-            "quantiles_by_param": quantiles_by_param,
-        }
+        pp_block = _summarize_pp_trials(pp_trials)
+        print(f"  P-P KS p-values: { {k: round(v, 3) for k, v in pp_block['ks_pvalues'].items()} } | combined p={pp_block['combined_pvalue']:.3f}", flush=True)
         (out / "p3c_pp_calibration.json").write_text(json.dumps({"pp_calibration": pp_block}, indent=2))
 
     report = {
