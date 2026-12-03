@@ -120,7 +120,7 @@ effective-spin bias stays sub-`1σ` (`0.11–0.55σ`). Right as eccentricity cro
 detection (`e_ref = 0.09`, `ln BF = +9.08`), circular bias jumps to `1.81σ` and **saturates** at
 `+0.036–0.053` (`1.3–1.8σ`) rather than growing quadratically, closely tracking the inclined 4-mode
 linear Cutler–Vallisneri turnover; meanwhile, 4-mode `eccsur v2` removes the bias (`|Delta chi_eff|
-<= 0.010` everywhere) and recovers `e_ref` within `< 0.3σ`.
+<= 0.010` everywhere) and recovers `e_ref` within `0.5σ` for every eccentric injection (`< 0.3σ` for `e_ref >= 0.06`).
 
 ### 3B. Noisy Public SXS Numerical Relativity 4-Mode Injections (H1–L1–V1–A1, `SNR = 30`)
 
@@ -168,8 +168,9 @@ track the diagonal well inside the 68% / 95% binomial bands, statistically verif
 | **`GW170814`** (H1+L1+V1, O2) | `17.4` | Circ / Ecc | `62.1±1.4` / `62.3±1.6` | `1.23±0.19` / `1.26±0.19` | `+0.06±0.06` / `+0.06±0.07` | `575±109` / `567±113` | **`-1.24 ± 0.71`** | `0.074 / 0.064 / 0.130` (`f_ref = 17.3 Hz`) | `(62.6, +0.07, 580 +160/-210)` |
 | **`GW190521_074359`** (H1+L1, O3a) | `25.0` | Circ / Ecc | `91.4±2.5` / `92.1±2.6` | `1.44±0.22` / `1.35±0.19` | `+0.06±0.06` / `+0.05±0.07` | `1090±243` / `1127±276` | **`+0.68 ± 0.71`** | `0.143 / 0.084 / 0.167` (`f_ref = 11.7 Hz`) | `(88.0, +0.09, 1240 +400/-570)` |
 
-All three real detections match published GWTC-1/2 detector-frame masses, effective spins,
-luminosity distances, and matched-filter SNRs within `< 1σ`, with zero statistically significant
+Effective spins and luminosity distances agree with the quoted GWTC-1/2 references within about `1σ`
+(as do the `GW150914` and `GW170814` detector-frame masses; the `GW190521_074359` mass is
+`1.4–1.6σ` high, reference uncertainty not included), with no statistically significant
 evidence for orbital eccentricity (`|ln BF_{ecc/circ}| <= 1.24`), and Tukey-whitened time-domain
 overlays locking cleanly onto the observed merger waveforms in H1, L1, and V1.
 

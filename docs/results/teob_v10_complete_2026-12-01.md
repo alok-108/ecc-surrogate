@@ -37,8 +37,9 @@ Extending the modelled window from `4000 M` (`f0 = 0.004`) to `8000 M` (`f0 = 0.
 
 - **Accuracy (`8000 M`):** white mismatch **`6.6e-7` median / `3.0e-4` max**;
   aLIGO 60 Msun **`4.3e-7` / `3.1e-4`**; aLIGO 120 Msun **`1.6e-7` / `7.7e-5`**.
-- **Speed:** **`0.19 ms`** single call (`0.06 ms` batched) vs **`848 ms`** for `TEOBResumS-Dalí`
-  (**4,426x single-call speedup**).
+- **Speed:** **`0.58 ms`** single call (`0.33 ms` batched) vs **`755 ms`** for `TEOBResumS-Dalí`
+  (**1,307x single-call speedup**; timing from the archived v1.0.1 CI run, the v1.0.0 run
+  measured `0.19 ms` and `4,426x` for the same model).
 - **DEIM/EIM empirical time nodes:** `k = 59` (amplitude), `k = 67` (phase), concentrating
   automatically at the high-eccentricity window start (`-8000 M`) and merger (`0 M`).
 

@@ -2,8 +2,8 @@
 
 Fast multi-mode, aligned-spin surrogate models and residual-eccentricity parameter-estimation
 tools for the eccentric effective-one-body waveform model **TEOBResumS-Dalí**. Evaluates
-4-mode aligned-spin eccentric binary-black-hole waveforms in **`2.5 ms`** (`0.19 ms` for 3-D
-`8000 M` `(2,2)`) on CPU — **`32x` to `4,426x`** faster than time-domain EOB and NR-hybrid
+4-mode aligned-spin eccentric binary-black-hole waveforms in **`2.5 ms`** (`0.58 ms` for 3-D
+`8000 M` `(2,2)`) on CPU — **`32x` to `1,307x`** faster than time-domain EOB and NR-hybrid
 models — with drop-in **Bilby** and **Relative Binning** support to answer **how well residual
 eccentricity can be measured**.
 
@@ -33,7 +33,7 @@ worst-case barrier across the entire 5-D box (`104` held-out real `TEOBResumS-Da
 | **`v2.0` 5-D Aligned-Spin (`peters_pn`)** | **`-4000 M`** | **`(2,2),(2,1),(3,3),(4,4)`** | **2,857** | **`1.38e-5 / 3.48e-4`** | **`9.25e-6 / 5.11e-4`** | **`2.77e-6 / 1.51e-4`** | **2.5–2.7 ms** | **80–124x** |
 | Equal-budget `eff` control (`v1` features) | `-4000 M` | `(2,2),(2,1),(3,3),(4,4)` | 2,857 | `2.72e-5 / 2.25e-3` | `1.86e-5 / 4.31e-3` | `5.11e-6 / 1.56e-3` | 2.19 ms | 151x |
 | `v1.0.1` 5-D Aligned-Spin (`eff`, 2 rounds) | `-4000 M` | `(2,2),(2,1),(3,3),(4,4)` | 2,137 | `3.6e-5 / 4.9e-3` | `3.5e-5 / 3.6e-3` | `9.1e-6 / 8.8e-4` | 1.7–2.0 ms | 135–153x |
-| Long-window 3-D `q 1–3, e <= 0.2` | `-8000 M` | `(2,2)` | 542 | `6.6e-7 / 3.0e-4` | `4.3e-7 / 3.1e-4` | `1.6e-7 / 7.7e-5` | **0.19 ms** | **4,426x** |
+| Long-window 3-D `q 1–3, e <= 0.2` | `-8000 M` | `(2,2)` | 542 | `6.6e-7 / 3.0e-4` | `4.3e-7 / 3.1e-4` | `1.6e-7 / 7.7e-5` | **0.58 ms** | **1,307x** |
 
 - **6.5x–10.3x lower worst-case mismatch** vs equal-budget `eff` (**14x** better than `v1.0.1`'s
   `4.9e-3`), and **2.9x** lower worst-case 4-mode inclined polarization mismatch (`3.50e-3` at
@@ -88,7 +88,7 @@ Moving beyond single-detector linear Fisher approximations to full nonlinear **H
      (`ln BF = +31.33`), confirming both the sign and nonlinear turnover of the inclined 4-mode
      Cutler–Vallisneri prediction.
    - 4-mode `eccsur v2` eliminates the spin bias (`|Delta chi_eff| <= 0.010` everywhere) and
-     recovers `e_ref` within `< 0.3σ`.
+     recovers `e_ref` within `0.5σ` for every eccentric injection (`< 0.3σ` for `e_ref >= 0.06`).
 2. **Noisy Public SXS NR 4-Mode Injections** (`SNR = 30`, zero inverse crime):
    - `SXS:BBH:1355` (`q=1, e_ref=0.082`): **`ln BF = +2.28`**, **`e_rec = 0.081 ± 0.026`**,
      `M_tot = 77.2 ± 1.3` (truth `77.0`), `chi_eff = +0.005 ± 0.044` (truth `0.000`).
@@ -118,8 +118,11 @@ End-to-end 4-mode circular-vs-eccentric Bilby `dynesty` inference directly on pu
 | **`GW170814`** (H1+L1+V1, O2) | `17.4` | `62.1±1.4` / `62.3±1.6` | `+0.06±0.06` / `+0.06±0.07` | `575±109` / `567±113` | **`-1.24 ± 0.71`** | `0.074 / 0.064 / 0.130` | `(62.6, +0.07, 580 +160/-210)` |
 | **`GW190521_074359`** (H1+L1, O3a) | `25.0` | `91.4±2.5` / `92.1±2.6` | `+0.06±0.06` / `+0.05±0.07` | `1090±243` / `1127±276` | **`+0.68 ± 0.71`** | `0.143 / 0.084 / 0.167` | `(88.0, +0.09, 1240 +400/-570)` |
 
-All three real events match GWTC-1/2 masses, spins, luminosity distances, and SNRs within `< 1σ`,
-with no statistically significant evidence for residual eccentricity (`|ln BF| <= 1.24`).
+Effective spins and luminosity distances agree with the quoted GWTC-1/2 references within about `1σ`
+for all three events, as do the detector-frame masses of `GW150914` and `GW170814`. For
+`GW190521_074359` the mass lies `1.4–1.6` posterior `σ` above the quoted value (reference
+uncertainty not included). There is
+no statistically significant evidence for residual eccentricity (`|ln BF| <= 1.24`).
 
 ![Pillar 4 Real GWOSC Events](docs/figures/teob_v20_p4_gwosc_events.png)
 
@@ -130,8 +133,8 @@ with no statistically significant evidence for residual eccentricity (`|ln BF| <
 - **Residual eccentricity thresholds & 8000 M 3G gain** (single-detector Fisher, `SNR = 20`,
   merger-preserving window; [teob_v04_science](docs/results/teob_v04_science_2026-12-01.md),
   [teob_v10_complete](docs/results/teob_v10_complete_2026-12-01.md)):
-  - `e_min(3σ, 20 Hz)` at `60 Msun`: `0.133` (**aLIGO**), `0.097` (**LIGO A+ / LIGO-India**),
-    `0.084` (**CE**), `0.093` (**ET-D**). Extending `4000 M -> 8000 M` (`0.19 ms`, **4,426x**
+  - `e_min(3σ, 20 Hz)` at `60 Msun` (`4000 M` multi-mode study, `q = 2`, `chi = 0.2, -0.1`): `0.133` (**aLIGO**), `0.097` (**LIGO A+ / LIGO-India**),
+    `0.084` (**CE**), `0.093` (**ET-D**). In a separate non-spinning study, extending `4000 M -> 8000 M` (`0.58 ms`, **1,307x**
     speedup) improves CE and ET-D by **1.2x–1.4x**, reaching **`e_min(20 Hz) = 0.022`** at
     `SNR = 20` (`~0.004` at `SNR = 100`) in ET-D (`160 Msun`).
   - Adding `(2,1), (3,3), (4,4)` tightens `sigma(chi_eff)` by **3.3x** at `85°` inclination.
@@ -229,7 +232,7 @@ wfg = make_bilby_waveform_generator(
 ## Roadmap
 
 - [x] TEOBResumS-Dalí built and tested in CI; reference-time `(e, l)` labels cross-checked against `gw_eccentricity` (`4.8e-5` rel)
-- [x] Non-spinning 3-D surrogate (`4.1e-6` median at `4000 M`; `6.6e-7` median, `4,426x` speedup at `8000 M`)
+- [x] Non-spinning 3-D surrogate (`4.1e-6` median at `4000 M`; `6.6e-7` median, `1,307x` speedup at `8000 M`)
 - [x] Multi-mode aligned-spin eccentric surrogate (`(2,2), (2,1), (3,3), (4,4)`) in co-orbital frame (`< 1e-12` vs `TEOBResumS`)
 - [x] **Pillar 1 (`v2.0`):** GR $m$-parity Peters-flux + 1.5PN manifold breaking `< 1e-3` worst-case everywhere (`3.48e-4` white, `5.11e-4` aLIGO 60 Msun)
 - [x] **Pillar 2 (`v2.0`):** 18-simulation public SXS NR 4-model benchmark (`eccsur v2` vs `TEOBResumS-Dalí`, `SEOBNRv5EHM`, `gwNRHME`) + blind NR-label test + honest LOO-CV NR-residual study

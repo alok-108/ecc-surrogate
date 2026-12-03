@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased: documentation corrections (2026-12-03)
+
+Checked against the archived result files; no model or result file changed.
+- `8000 M` timing: docs quoted the v1.0.0 run (`0.19 ms`, `4,426x`). The archived v1.0.1 re-run
+  measured `0.58 ms`, `1,307x` with the same model (mismatches agree).
+- Eccentricity recovery in the spin-bias ladder is within `0.5σ` for the eccentric injections, not
+  `< 0.3σ` (`e_ref = 0.03` is `0.47σ`).
+- The `GW190521_074359` detector-frame mass is `1.4–1.6σ` from the quoted GWTC-2 value, not `< 1σ`.
+- The 2.0.0 and 1.0.0 entries below are left as originally written.
+
 ## 2.0.0 (2026-12-02): four-pillar landmark release
 
 **Pillar 1 — GR $m$-parity Peters-flux + 1.5PN feature manifold (`--feature-map peters_pn`).**
