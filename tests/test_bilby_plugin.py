@@ -78,12 +78,13 @@ def test_mass_labels_can_be_swapped(sur):
     np.testing.assert_allclose(a["plus"], b["plus"])
 
 
-def test_teob_backend_scales_by_symmetric_mass_ratio_nu(sur):
-    """TEOBResumS geometric modes are h_{lm}/nu; Bilby physical strain must restore nu = m1*m2/(m1+m2)^2."""
+@pytest.mark.parametrize("backend", ["teob", "seobnr"])
+def test_teob_backend_scales_by_symmetric_mass_ratio_nu(sur, backend):
+    """TEOB-convention modes are h_{lm}/nu; Bilby physical strain must restore nu = m1*m2/(m1+m2)^2."""
     base = fd_model(FREQS, surrogate=sur, **PARAMS)
     orig_meta = sur.meta.get("train_meta")
     try:
-        sur.meta["train_meta"] = {"backend": "teob"}
+        sur.meta["train_meta"] = {"backend": backend}
         scaled = fd_model(FREQS, surrogate=sur, **PARAMS)
     finally:
         if orig_meta is None:

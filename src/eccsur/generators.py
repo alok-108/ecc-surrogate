@@ -341,7 +341,112 @@ def check_eccentric_support(f0: float = 0.004) -> None:
         )
 
 
-GENERATORS = {"toy": toy_newtonian, "teob": teob_dali}
+# ----------------------------------------------------------------------- seobnr
+
+
+SEOBNR_INSTALL_HINT = (
+    "pyseobnr (SEOBNRv5EHM) is not importable. It needs lalsuite, so use Linux/macOS, e.g.\n"
+    "  micromamba create -n eob -c conda-forge python=3.11 pyseobnr\n"
+    "or `pip install pyseobnr` where lalsuite wheels exist."
+)
+
+
+def seobnr_available() -> bool:
+    try:
+        import pyseobnr  # noqa: F401
+    except ImportError:
+        return False
+    return True
+
+
+def _parse_seobnr_key(k) -> tuple[int, int]:
+    if isinstance(k, tuple):
+        return int(k[0]), int(k[1])
+    ls, ms = str(k).split(",")
+    return int(ls), int(ms)
+
+
+def standardize_modes(t: np.ndarray, modes: dict[tuple[int, int], np.ndarray], nu: float = 1.0,
+                      params: dict | None = None, phase0_center: float | None = None) -> Waveform:
+    """Build a :class:`Waveform` from complex inertial multipoles of any sign convention.
+
+    Divides every mode by ``nu`` (TEOB ``h_lm / nu`` geometric convention), conjugates all
+    modes if ``h22`` rotates as ``A exp(+i phi)`` so that ``h22 = amp exp(-i phase)`` with
+    increasing ``phase``, drops non-increasing time samples and aligns at the (2,2) peak.
+
+    ``phase0_center`` fixes the 2 pi branch of the unwrapped (2,2) phase: its first sample is
+    placed in ``[phase0_center - pi, phase0_center + pi)``. The branch matters because odd-m
+    modes enter the co-orbital frame through ``exp(i m phase / 2)``: a model whose initial
+    ``arg h22`` sits near the branch cut would otherwise hand neighbouring training points
+    odd modes of opposite sign.
+    """
+    t = np.asarray(t, dtype=float)
+    keep = np.concatenate([[True], np.diff(t) > 0])
+    t = t[keep]
+    h22 = np.asarray(modes[(2, 2)], dtype=np.complex128)[keep] / nu
+    conj = np.unwrap(np.angle(h22))[-1] > np.unwrap(np.angle(h22))[0]
+    if conj:
+        h22 = np.conj(h22)
+    amp = np.abs(h22)
+    phase = -np.unwrap(np.angle(h22))
+    if phase0_center is not None:
+        phase -= 2.0 * np.pi * np.floor((phase[0] - phase0_center + np.pi) / (2.0 * np.pi))
+    hm: dict[tuple[int, int], np.ndarray] | None = None
+    others = [lm for lm in modes if lm != (2, 2)]
+    if others:
+        hm = {}
+        for lm in others:
+            h = np.asarray(modes[lm], dtype=np.complex128)[keep] / nu
+            hm[lm] = np.conj(h) if conj else h
+    return Waveform(t, amp, phase, t_ref=_refine_peak(t, amp), params=dict(params or {}), higher_modes=hm)
+
+
+def seobnrv5ehm(
+    q: float,
+    ecc: float,
+    anomaly: float = np.pi,
+    chi1: float = 0.0,
+    chi2: float = 0.0,
+    f0: float = 0.004,
+    modes=None,
+    settings: dict | None = None,
+) -> Waveform:
+    """Multipoles from SEOBNRv5EHM (``pyseobnr``) in the same conventions as :func:`teob_dali`.
+
+    ``f0`` is the starting (2,2) frequency ``M f_GW`` (orbital ``omega_start = pi f0``);
+    ``ecc`` and ``anomaly`` are SEOBNRv5EHM's initial eccentricity and relativistic anomaly
+    there. These inputs only seed the waveform: like the TEOB backend, training sets are
+    relabelled by the standardised ``(e_gw, l_gw)`` measured at a fixed time before merger
+    (``generate_set(..., reference=...)``), so both models share one label definition.
+
+    Output follows the TEOB geometric convention ``h_lm / nu``, ``h22 = amp exp(-i phase)``
+    with increasing ``phase``, aligned at the (2,2) peak, so the Bilby plugin's physical
+    scaling ``(G M nu / c^2 D_L) h`` applies unchanged.
+    """
+    try:
+        from pyseobnr.generate_waveform import generate_modes_opt
+    except ImportError as exc:
+        raise ImportError(SEOBNR_INSTALL_HINT) from exc
+
+    mode_list = parse_modes(modes)
+    kwargs = {"eccentricity": float(ecc), "rel_anomaly": float(anomaly), "approximant": "SEOBNRv5EHM"}
+    if settings:
+        kwargs["settings"] = dict(settings)
+    t, raw = generate_modes_opt(
+        float(q), [0.0, 0.0, float(chi1)], [0.0, 0.0, float(chi2)], float(np.pi * f0), **kwargs
+    )
+    parsed = {_parse_seobnr_key(k): v for k, v in raw.items()}
+    missing = [lm for lm in mode_list if lm not in parsed]
+    if missing:
+        raise KeyError(f"SEOBNRv5EHM did not return modes {missing}; available {sorted(parsed)}")
+    nu = float(q) / (1.0 + float(q)) ** 2
+    params = dict(q=q, ecc=ecc, anomaly=anomaly, chi1=chi1, chi2=chi2, f0=f0)
+    # SEOBNRv5EHM starts every waveform with arg h22 ~ +-pi (orbital phase fixed by its initial
+    # conditions), i.e. on the branch cut: centre the branch on pi so odd modes keep one sign.
+    return standardize_modes(t, {lm: parsed[lm] for lm in mode_list}, nu, params, phase0_center=np.pi)
+
+
+GENERATORS = {"toy": toy_newtonian, "teob": teob_dali, "seobnr": seobnrv5ehm}
 
 
 def generate(backend: str, **params) -> Waveform:

@@ -1,6 +1,51 @@
 # Changelog
 
-## Unreleased: documentation corrections (2026-12-03)
+## 3.0.0 (2026-12-04): SEOBNRv5EHM backend, e ≤ 0.4, precessing prototype
+
+Full report: [v30_complete_2026-12-04.md](docs/results/v30_complete_2026-12-04.md). All runs:
+4-core laptop CPU (WSL2), `TEOBResumS-Dalí v1.1.2-Dali`, `pyseobnr 0.3.7`.
+
+**SEOBNRv5EHM backend (`backend="seobnr"`, extra `pip install -e ".[eob]"`).**
+- `eccsur.generators.seobnrv5ehm` returns waveforms in the TEOB conventions (`h/nu`, `h22 ~ A
+  exp(-i phase)`, peak alignment) via the new `standardize_modes`. Dataset, relabelling, adaptive,
+  surrogate, CLI (`eccsur generate --backend seobnr`) and Bilby (`NU_SCALED_BACKENDS`) code paths
+  are shared.
+- 5-D 4-mode surrogate (`q ≤ 3`, `|chi| ≤ 0.5`, `e ≤ 0.2`, `N = 2,936`, 107 held-out waveforms):
+  (2,2) white `6.1e-6` median / `3.7e-4` max, aLIGO 60 Msun max `2.5e-4`, inclined 4-mode max
+  `3.3e-4`, `3.4 ms` per call (`253x` faster than SEOBNRv5EHM).
+- Against 18 public SXS NR simulations (Pillar 2 protocol): (2,2) median `8.2e-5` vs `6.7e-4` for
+  the v2 TEOB-trained model (`8x`), and 4-mode 60° median `9.2e-5` vs `1.8e-3` (`20x`). v3 is
+  closer to NR on 17 of 18. The exception is `SXS:BBH:0089` (`q = 1`, `chi1 = -0.5`, a box
+  corner): `7.9e-4` vs `3.0e-4`, an emulation error of the surrogate.
+- Fixed: SEOBNRv5EHM's initial `arg h22` sits on the `±π` branch cut, which flipped the sign of
+  odd-`m` co-orbital modes between neighbouring training points (`~1e-1` 4-mode errors).
+  `standardize_modes(..., phase0_center=π)` pins the branch; regression test added.
+
+**Higher eccentricity (`e_gw ≤ 0.4` at `-4000 M`).**
+- New `benchmarks/train_v3.py` (one driver for `teob`, `seobnr`, `toy`). A TEOB surrogate with
+  `M f0 = 0.003`, `N = 3,281` gives (2,2) white `1.5e-4` median / `9.9e-3` max, aLIGO 60 Msun max
+  `6.8e-3`, `4.9 ms` (`267x`). Accuracy falls with eccentricity (`[0.3, 0.4)`: median `1.6e-3`, max
+  `9.9e-3`), so for `e ≤ 0.2` the v2 model remains the more accurate TEOB choice.
+
+**Precessing eccentric prototype (`eccsur.precession`, 7-D).**
+- New: vectorised Wigner-D rotations, `<L_(a L_b)>` radiation axis, minimal-rotation frame, and a
+  canonical source frame at `t_ref` (as in NRSur7dq4). Also `teob_precessing_inertial`,
+  `generate_precessing_set` / `PrecessingSet`, `PrecessingSurrogate` (co-precessing 4-mode
+  `Surrogate` + SVD/RBF frame model), `validate_precessing`, and `benchmarks/train_precessing.py`.
+- Single-spin precession, `q ≤ 3`, `chi1p ≤ 0.5`, `e ≤ 0.2`, `N = 2,572`, 79 held-out TEOB
+  precessing waveforms, worst of 5 orientations: median `7.3e-4` (ignoring precession: `0.21`),
+  p95 `1.9e-2`, max `8.1e-2`. The tail is at `e > 0.15`, set by the odd co-precessing modes.
+  `12.8 ms` per strain (`~90x`).
+- The frame model now has its own Rippa-LOO length scales (`meta["frame_features"]`). Reusing the
+  co-precessing scales collapsed the `chi1p` and `phiJ` directions and gave a `1.7e-2` median
+  that did not converge. Older checkpoints without the key keep the previous behaviour.
+
+**Tooling.** `benchmarks/compare_sxs_v3.py` (NR comparison of any set of checkpoints),
+`benchmarks/make_v3_report_assets.py` (figures + archives), CI job `seobnr-precessing`, and a
+`run_v30` option in the benchmark workflow. Tests: 89 pass, including live TEOB, SEOBNRv5EHM,
+Bilby and precessing tests (WSL2).
+
+## Documentation corrections (2026-12-03, released in 3.0.0)
 
 Checked against the archived result files; no model or result file changed.
 - `8000 M` timing: docs quoted the v1.0.0 run (`0.19 ms`, `4,426x`). The archived v1.0.1 re-run

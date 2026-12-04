@@ -79,3 +79,31 @@ jobs:
         with:
           name: teob-smoke-report
           path: results/
+
+  seobnr-precessing:
+    # SEOBNRv5EHM backend (pyseobnr) and TEOBResumS-Dali precessing-eccentric decomposition.
+    runs-on: ubuntu-latest
+    env:
+      TEOB_TAG: v1.1.2-Dali
+    defaults:
+      run:
+        shell: bash -el {0}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: mamba-org/setup-micromamba@v2
+        with:
+          environment-name: eob
+          init-shell: bash
+          create-args: >-
+            -c conda-forge python=3.11 pyseobnr gsl swig cython pip c-compiler make
+      - name: Build TEOBResumS-Dali and install eccsur
+        run: |
+          git clone --depth 1 --branch "$TEOB_TAG" https://github.com/teobresums/teobresums.git /tmp/teobresums
+          (cd /tmp/teobresums/Python && CFLAGS="-I$CONDA_PREFIX/include" LDFLAGS="-L$CONDA_PREFIX/lib -Wl,-rpath,$CONDA_PREFIX/lib" pip install --no-build-isolation .)
+          pip install -e ".[dev]"
+      - name: SEOBNRv5EHM and precession tests
+        run: pytest tests/test_seobnr.py tests/test_precession.py -rs
+      - name: Tiny v3 trainer smoke runs
+        run: |
+          python benchmarks/train_v3.py --backend seobnr --out results/ci_v3 --jobs 2 --n-base 64 --n-add-round 16 --rounds 1 --n-test 8 --tune-points 64
+          python benchmarks/train_precessing.py --out results/ci_prec --jobs 2 --n-train 120 --n-test 6 --stages 1.0 --tune-points 100

@@ -1,12 +1,19 @@
 # ecc-surrogate
 
-Fast multi-mode, aligned-spin surrogate models and residual-eccentricity parameter-estimation
-tools for the eccentric effective-one-body waveform model **TEOBResumS-Dalí**. Evaluates
+Fast multi-mode eccentric surrogate models and residual-eccentricity parameter-estimation tools
+for the effective-one-body waveform models **TEOBResumS-Dalí** and (since v3.0) **SEOBNRv5EHM**,
+with a prototype for precessing eccentric binaries. Evaluates
 4-mode aligned-spin eccentric binary-black-hole waveforms in **`2.5 ms`** (`0.58 ms` for 3-D
 `8000 M` `(2,2)`) on CPU — **`32x` to `1,307x`** faster than time-domain EOB and NR-hybrid
 models — with drop-in **Bilby** and **Relative Binning** support to answer **how well residual
 eccentricity can be measured**.
 
+> **Release `v3.0.0` (Dec 2026):** a surrogate trained on **SEOBNRv5EHM**, `8x` closer to
+> SXS NR than the TEOB-trained v2 (17 of 18 simulations); a TEOB surrogate reaching
+> **`e ≤ 0.4`**; and a **7-D precessing eccentric** prototype. Full report:
+> [v30_complete_2026-12-04.md](docs/results/v30_complete_2026-12-04.md) · details in
+> [v3.0.0 highlights](#v300-highlights) below.
+>
 > **Release `v2.0.0` (Dec 2026):** Every physics number below is verified against real
 > **TEOBResumS-Dalí (`v1.1.2-Dali`)**, **18 public SXS Numerical Relativity** simulations
 > alongside **`SEOBNRv5EHM`** and **`gwNRHME`**, full 4-detector **H1–L1–V1–A1 Bilby + `dynesty`**
@@ -14,6 +21,51 @@ eccentricity can be measured**.
 > `GW170814`, `GW190521_074359`).
 > Full report: [teob_v20_complete_2026-12-02.md](docs/results/teob_v20_complete_2026-12-02.md) ·
 > Interactive offline report: [docs/index.html](docs/index.html).
+
+---
+
+## v3.0.0 Highlights
+
+All numbers are from held-out test waveforms or public SXS NR, run on a 4-core laptop CPU.
+
+| Model (v3.0) | Box | `N_train` | Test (2,2) white med / **max** | aLIGO `60 Msun` **max** | Inclined 4-mode **max** | Call | Speedup |
+|---|---|---:|---|---|---|---:|---:|
+| **SEOBNRv5EHM 5-D, 4 modes** | `q ≤ 3`, `\|chi\| ≤ 0.5`, `e ≤ 0.2` | 2,936 | **`6.1e-6 / 3.7e-4`** | `2.5e-4` | `3.3e-4` | 3.4 ms | 253x |
+| TEOBResumS-Dalí 5-D, 4 modes, high `e` | same, `e ≤ 0.4` | 3,281 | `1.5e-4 / 9.9e-3` | `6.8e-3` | `9.6e-3` | 4.9 ms | 267x |
+| TEOBResumS-Dalí 7-D precessing (prototype) | `q ≤ 3`, `chi1p ≤ 0.5`, `e ≤ 0.2` | 2,572 | `7.3e-4 / 8.1e-2` † | `1.6e-1` † | (included) | 12.8 ms | ~90x |
+
+† Precessing: complex strain, worst of 5 orientations, all `l ≤ 4` modes of the truth. Ignoring
+precession (the v2 aligned model) costs `0.21` median on the same test set.
+
+- **Closer to Numerical Relativity.** On the 18 public SXS simulations of Pillar 2, using the
+  same protocol, the SEOBNRv5EHM-trained surrogate has a (2,2) median of **`8.2e-5`**, against
+  `6.7e-4` for v2 (`8x`). Its 4-mode 60° median is **`9.2e-5`** against `1.8e-3` (`20x`).
+  - It is better on 17 of 18. On `SXS:BBH:0089` (`q = 1`, `chi1 = -0.5`, a corner of the box) it is
+    worse (`7.9e-4` vs `3.0e-4`) because of surrogate emulation error.
+- **Higher eccentricity has a cost.** The `e ≤ 0.4` model's median goes from `2.5e-5` (`e < 0.1`)
+  to `1.6e-3` (`e > 0.3`), and its worst case is `9.9e-3`. Below `e = 0.2` the v2 model is more
+  accurate.
+- **Precessing prototype.** It uses co-precessing modes plus a minimal-rotation frame in a
+  canonical source frame at `t_ref`.
+  - The decomposition is exact: power is preserved to `1e-15`.
+  - 61% of test cases are below `1e-3`, and 91% below `1e-2`. The tail comes from the odd modes at
+    `e > 0.15`.
+  - It is not yet connected to Bilby.
+- Two bugs were found and fixed during the work: the SEOBNRv5EHM phase branch (odd modes) and the
+  frame length scales of the precessing model. See the
+  [report](docs/results/v30_complete_2026-12-04.md) and [METHOD.md §14–16](docs/METHOD.md).
+
+![v3 vs v2 against SXS NR](docs/figures/v30_sxs_seobnr_vs_teob.png)
+
+```python
+from eccsur import Surrogate, PrecessingSurrogate
+
+seob = Surrogate.load("surrogate_v3_seobnr_5d_4mode.npz")           # same API as v2
+wf = seob(q=2.0, chi1=0.2, chi2=-0.1, ecc=0.08, anomaly=1.0)
+
+prec = PrecessingSurrogate.load("surrogate_v3_teob_precessing_7d_4mode.npz")
+h = prec.strain(inclination=1.0, q=2.0, chi1=0.1, chi2=0.0, chi1p=0.3, phiJ=1.0, ecc=0.05, anomaly=2.0)
+```
 
 ---
 
@@ -159,6 +211,7 @@ pip install -e ".[dev]"          # core NumPy/SciPy package + tests/plotting
 pip install -e ".[pe]"           # optional: bilby[gw] for drop-in Bilby / dynesty PE
 pip install -e ".[nr]"           # optional: sxs catalog for NR benchmarks
 pip install -e ".[ml]"           # optional: PyTorch for NeuralSurrogate & FNOSurrogate
+pip install -e ".[eob]"          # optional: pyseobnr for the SEOBNRv5EHM backend (v3.0)
 pytest                           # TEOB / Bilby tests auto-skip unless EOBRun_module / bilby are installed
 ```
 
@@ -214,7 +267,8 @@ wfg = make_bilby_waveform_generator(
 | Module | Purpose |
 |---|---|
 | `eccsur.modes` | TEOBResumS `KINDEX` mode map, Wigner-$d$ `${}_{-2}Y_{\ell m}`, co-orbital transforms, polarisation synthesis |
-| `eccsur.generators` | TEOBResumS-Dalí multi-mode generator and Newtonian toy backend; cubic-spline peak alignment |
+| `eccsur.generators` | TEOBResumS-Dalí and SEOBNRv5EHM multi-mode generators (shared conventions via `standardize_modes`), Newtonian toy backend |
+| `eccsur.precession` | Wigner-D rotations, minimal-rotation co-precessing frame, canonical source frame, precessing data sets, `PrecessingSurrogate` |
 | `eccsur.eccentricity` | standardised `e_gw`, `l_gw`, reference-frequency mapping (`measure_at_frequency`), Peters scaling |
 | `eccsur.sampling` | parameter boxes, Sobol/Halton/LHS designs, polar `(e, l)`, `(chi_eff, chi_a)`, GR `peters_pn` manifold |
 | `eccsur.dataset` | aligned multi-mode waveform sets, reference relabelling, dataset concatenation |
@@ -225,7 +279,7 @@ wfg = make_bilby_waveform_generator(
 | `eccsur.likelihood` | exact & sparse-DFT relative-binning likelihoods, affine-invariant ensemble MCMC |
 | `eccsur.bilby_plugin` | drop-in Bilby TD/FD source models, exact TEOB `nu` strain scaling, fast cubic Lagrange resampling |
 | `eccsur.neural` | `RandomFourierSurrogate`, PyTorch `NeuralSurrogate` (ResMLP), and `FNOSurrogate` (1-D FNO) |
-| `benchmarks/` | Pillar 1–4 scripts (`run_p1_peters_manifold.py`, `compare_competitors_sxs.py`, `run_p3_bilby_pe_pp.py`, `run_p4_gwosc_pe.py`), 8000 M 3G, Neural vs RBF |
+| `benchmarks/` | v3.0 drivers (`train_v3.py`, `train_precessing.py`, `compare_sxs_v3.py`, `make_v3_report_assets.py`), Pillar 1–4 scripts, 8000 M 3G, Neural vs RBF |
 | `docs/index.html` | standalone offline interactive scientific report and residual-eccentricity calculator |
 | `notebooks/colab_teob_dali.ipynb` | end-to-end Google Colab notebook |
 
@@ -239,7 +293,11 @@ wfg = make_bilby_waveform_generator(
 - [x] **Pillar 3 (`v2.0`):** Full nonlinear 4-detector H1–L1–V1–A1 Bilby PE spin-bias ladder, 3 noisy SXS NR injections, and LVK-standard P-P posterior calibration
 - [x] **Pillar 4 (`v2.0`):** Real LIGO/Virgo GWOSC open-data Bayesian PE on `GW150914`, `GW170814`, and `GW190521_074359` (with exact TEOB `nu` scaling matching GWTC-1/2)
 - [x] Controlled comparison with learned surrogates (`Direct FNO-1D`, `Random Fourier`, `ResMLP`)
-- [ ] Next-generation work: train `peters_pn` surrogate directly on `SEOBNRv5EHM` (`~8.8e-5` NR fidelity at `~2.5 ms`), extend to `e > 0.2` and precessing spins
+- [x] **v3.0:** `peters_pn` surrogate trained on `SEOBNRv5EHM` (`8.2e-5` median against 18 SXS NR runs, `3.4 ms`)
+- [x] **v3.0:** TEOB surrogate to `e ≤ 0.4` (worst case `~1e-2` above `e = 0.3`)
+- [x] **v3.0:** 7-D single-spin precessing eccentric prototype (`7.3e-4` median, worst orientation)
+- [ ] Precessing: adaptive enrichment of the odd co-precessing modes at `e > 0.15`, two-spin (9-D) precession, Bilby source model
+- [ ] `e > 0.3`: denser sampling to bring the worst case below `1e-3`; SEOBNRv5EHM beyond `e = 0.2`
 
 ## References (checked on arXiv)
 
