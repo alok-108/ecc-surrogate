@@ -14,14 +14,15 @@ the first 4% of the inspiral, 10 M end taper after the ringdown).
 Physical strain scaling
 -----------------------
 The surrogate produces dimensionless geometric multipoles. For ``TEOBResumS`` backends
-(``use_geometric_units="yes"``), the stored multipoles are ``(r / (M nu)) h_{lm}(t / M)``
+(``use_geometric_units="yes"``) and the ``SEOBNRv5EHM`` backend (``eccsur.generators.seobnrv5ehm``
+stores the same convention), the stored multipoles are ``(r / (M nu)) h_{lm}(t / M)``
 with symmetric mass ratio ``nu = m1 m2 / (m1 + m2)^2``; multiplying by ``nu`` restores the
 standard NR/LAL convention ``(r / M) h_{lm}(t / M)`` (e.g. ``r |h_{22}| / M ~ 0.40`` at
 equal-mass merger). For backends already normalized to ``(r / M) h_{lm}`` (such as the toy
 backend), the extra ``nu`` factor is ``1``. For a binary of total mass ``M = mass_1 + mass_2``
 (in Msun) at luminosity distance ``D_L`` (in Mpc), the physical strain is:
 
-    h_phys(t) = (G M / (c^2 D_L)) * [nu if teob else 1] * h_geom(t / (M * MTSUN_SI)),
+    h_phys(t) = (G M / (c^2 D_L)) * [nu if teob/seobnr else 1] * h_geom(t / (M * MTSUN_SI)),
 
 where ``G Msun / c^2 = 1476.625038 m`` and ``1 Mpc = 3.0856775814913673e22 m``.
 
@@ -156,10 +157,13 @@ def _interp_uniform_cubic(t0: float, dt: float, hp_g: np.ndarray, hc_g: np.ndarr
     return hp_q, hc_q
 
 
+NU_SCALED_BACKENDS = frozenset({"teob", "seobnr"})
+
+
 def _teob_nu_factor(sur: Surrogate, q: float) -> float:
-    """TEOBResumS geometric-unit multipoles return h_{lm}/nu; restore nu = q/(1+q)^2."""
+    """TEOB-convention multipoles (``teob``, ``seobnr``) store h_{lm}/nu; restore nu = q/(1+q)^2."""
     backend = str(sur.meta.get("train_meta", {}).get("backend", "")).lower()
-    if backend == "teob":
+    if backend in NU_SCALED_BACKENDS:
         return float(q / ((1.0 + q) ** 2))
     return 1.0
 

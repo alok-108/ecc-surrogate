@@ -1,4 +1,4 @@
-"""eccsur: fast surrogates for eccentric binary-black-hole waveforms (TEOBResumS-Dalí)."""
+"""eccsur: fast surrogates for eccentric binary-black-hole waveforms (TEOBResumS-Dalí, SEOBNRv5EHM)."""
 
 from .adaptive import propose_points, refine_dataset
 from .bilby_plugin import (
@@ -8,7 +8,16 @@ from .bilby_plugin import (
 )
 from .dataset import WaveformSet, generate_set, time_grid
 from .eccentricity import evolve_ecc_peters, measure as measure_eccentricity, measure_at_frequency
-from .generators import Waveform, generate, teob_available, teob_dali, toy_newtonian
+from .generators import (
+    Waveform,
+    generate,
+    seobnr_available,
+    seobnrv5ehm,
+    standardize_modes,
+    teob_available,
+    teob_dali,
+    toy_newtonian,
+)
 from .likelihood import FrequencyDomainLikelihood, RelativeBinningLikelihood, sample_posterior
 from .measurability import (
     FisherResult,
@@ -39,25 +48,40 @@ from .modes import (
     synthesize_polarizations,
     to_coorbital,
 )
+from .precession import (
+    PrecessingSet,
+    PrecessingSurrogate,
+    canonicalize,
+    coprecessing_to_inertial,
+    generate_precessing_set,
+    inertial_to_coprecessing,
+    teob_precessing_inertial,
+    validate_precessing,
+)
 from .neural import FNOSurrogate, NeuralSurrogate, RandomFourierSurrogate, torch_available
 from .reduced_basis import EmpiricalInterpolant, SVDBasis
 from .sampling import ParamSpace, peters_flux_enhancement
 from .surrogate import Surrogate
 from .validate import validate
 
-__version__ = "2.0.0"
+__version__ = "3.0.0"
 
 __all__ = [
     "DEFAULT_MODES", "DETECTORS", "EmpiricalInterpolant", "FNOSurrogate", "FisherResult",
-    "FrequencyDomainLikelihood", "NeuralSurrogate", "ParamSpace", "RandomFourierSurrogate",
+    "FrequencyDomainLikelihood", "NeuralSurrogate", "ParamSpace", "PrecessingSet", "PrecessingSurrogate",
+    "RandomFourierSurrogate",
     "RelativeBinningLikelihood", "STANDARD_HIGHER_MODES", "SVDBasis", "Surrogate", "Waveform",
     "WaveformSet", "aligo_psd_analytic", "aplus_psd", "ce_psd", "cutler_vallisneri_bias",
-    "distinguishability_threshold", "eccsur_frequency_domain_source_model",
+    "canonicalize", "coprecessing_to_inertial", "distinguishability_threshold",
+    "eccsur_frequency_domain_source_model",
     "eccsur_time_domain_source_model", "et_d_psd", "evolve_ecc_peters", "fisher_analysis",
-    "from_coorbital", "generate", "generate_set", "get_psd", "k_to_mode", "l2_error",
+    "from_coorbital", "generate", "generate_precessing_set", "generate_set", "get_psd",
+    "inertial_to_coprecessing", "k_to_mode", "l2_error",
     "make_bilby_waveform_generator", "measure_at_frequency", "measure_eccentricity",
     "mismatch_psd", "mismatch_real_psd", "mismatch_white", "mode_to_k", "parse_modes",
-    "peters_flux_enhancement", "propose_points", "refine_dataset", "sample_posterior", "spin_weighted_ylm",
-    "synthesize_polarizations", "teob_available", "teob_dali", "time_grid", "to_coorbital",
-    "torch_available", "toy_newtonian", "validate",
+    "peters_flux_enhancement", "propose_points", "refine_dataset", "sample_posterior",
+    "seobnr_available", "seobnrv5ehm", "spin_weighted_ylm", "standardize_modes",
+    "synthesize_polarizations", "teob_available", "teob_dali", "teob_precessing_inertial", "time_grid",
+    "to_coorbital",
+    "torch_available", "toy_newtonian", "validate", "validate_precessing",
 ]

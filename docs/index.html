@@ -24,6 +24,7 @@
     display: inline-block; padding: 4px 12px; border-radius: 999px;
     background: rgba(52,211,153,.14); border: 1px solid rgba(52,211,153,.45);
     color: var(--green); font-size: 12px; font-weight: 600; letter-spacing: .04em;
+    margin: 0 6px 6px 0;
   }
   h1 { margin: 12px 0 8px; font-size: 38px; letter-spacing: -.02em; }
   .subtitle { color: var(--muted); max-width: 880px; font-size: 16px; margin: 0 0 24px; }
@@ -91,8 +92,9 @@
 <body>
 <header>
   <div class="wrap">
+    <span class="badge">v3.0.0 · SEOBNRv5EHM BACKEND · e ≤ 0.4 · PRECESSING PROTOTYPE</span>
     <span class="badge">v2.0.0 · VERIFIED ON TEOBResumS-Dalí, 18 SXS NR RUNS, SEOBNRv5EHM, gwNRHME, BILBY &amp; LIGO/VIRGO GWOSC</span>
-    <h1>ecc-surrogate v2.0.0</h1>
+    <h1>ecc-surrogate v3.0.0</h1>
     <p class="subtitle">
       GR <em>m</em>-parity Peters-flux + 1.5PN multi-mode aligned-spin eccentric gravitational-wave surrogate for
       <strong>TEOBResumS-Dalí</strong>, independent 18-simulation SXS Numerical Relativity competitor benchmark,
@@ -109,6 +111,7 @@
 
 <nav>
   <div class="wrap">
+    <a href="#v3">v3.0: SEOBNR, e ≤ 0.4, Precession</a>
     <a href="#pillar1">Pillar 1: Peters-PN Manifold</a>
     <a href="#pillar2">Pillar 2: 18 SXS NR &amp; Competitors</a>
     <a href="#pillar3">Pillar 3: 4-Det Bilby PE &amp; P-P</a>
@@ -120,6 +123,52 @@
 </nav>
 
 <main class="wrap">
+
+  <section id="v3">
+    <h2><span class="pillar-tag">v3.0</span>SEOBNRv5EHM Backend, Eccentricity to 0.4, and a Precessing Prototype</h2>
+    <p>
+      Three new surrogates, each tested on held-out waveforms from its own model. The SEOBNRv5EHM-trained
+      surrogate is also tested against the 18 public SXS NR simulations of Pillar 2, using the same protocol.
+      Full report: <a href="results/v30_complete_2026-12-04.md">v30_complete_2026-12-04.md</a>.
+    </p>
+    <div class="card">
+      <table>
+        <thead>
+          <tr><th>Model</th><th>Box</th><th>N_train</th><th>(2,2) white med / max</th><th>aLIGO 60 M☉ max</th><th>Inclined 4-mode max</th><th>Call</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><strong>SEOBNRv5EHM 5-D, 4 modes</strong></td><td>q ≤ 3, |χ| ≤ 0.5, e ≤ 0.2</td><td class="num">2,936</td><td class="num good">6.1e-6 / 3.7e-4</td><td class="num">2.5e-4</td><td class="num">3.3e-4</td><td class="num">3.4 ms</td></tr>
+          <tr><td>TEOBResumS-Dalí 5-D, 4 modes</td><td>same, e ≤ 0.4</td><td class="num">3,281</td><td class="num">1.5e-4 / 9.9e-3</td><td class="num">6.8e-3</td><td class="num">9.6e-3</td><td class="num">4.9 ms</td></tr>
+          <tr><td>TEOBResumS-Dalí 7-D precessing (prototype)</td><td>q ≤ 3, χ₁⊥ ≤ 0.5, e ≤ 0.2</td><td class="num">2,572</td><td class="num">7.3e-4 / 8.1e-2 *</td><td class="num">1.6e-1 *</td><td class="num">(included)</td><td class="num">12.8 ms</td></tr>
+        </tbody>
+      </table>
+      <p style="font-size:13px;margin:8px 0 0">* Complex strain from all l ≤ 4 modes, worst of 5 orientations. Ignoring precession costs 0.21 (median) on the same test set.</p>
+    </div>
+    <div class="card">
+      <table>
+        <thead>
+          <tr><th>Against 18 SXS NR runs</th><th>(2,2) white med / max</th><th>(2,2) aLIGO 60 M☉ med</th><th>4-mode 60° white med</th><th>Closer to NR</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>v2 (trained on TEOBResumS-Dalí)</td><td class="num">6.68e-4 / 1.12e-3</td><td class="num">8.34e-4</td><td class="num">1.81e-3</td><td class="num">1 / 18</td></tr>
+          <tr><td><strong>v3 (trained on SEOBNRv5EHM)</strong></td><td class="num good">8.24e-5 / 7.89e-4</td><td class="num good">9.77e-5</td><td class="num good">9.23e-5</td><td class="num good">17 / 18</td></tr>
+        </tbody>
+      </table>
+      <p style="font-size:13px;margin:8px 0 0">The one exception, SXS:BBH:0089 (q = 1, χ₁ = −0.5), lies on a corner of the training box. There the surrogate's own emulation error (7.9e-4, vs 3.0e-4 for SEOBNRv5EHM itself) dominates.</p>
+    </div>
+    <figure class="fig">
+      <img src="figures/v30_sxs_seobnr_vs_teob.png" alt="Per-simulation mismatch against SXS NR for the v2 and v3 surrogates">
+      <figcaption>Per-simulation mismatch against SXS NR. Left: (2,2) mode. Right: 4-mode strain at 60° inclination.</figcaption>
+    </figure>
+    <figure class="fig">
+      <img src="figures/v30_eccentricity_reach.png" alt="Test mismatch versus eccentricity for the e ≤ 0.4 TEOB and e ≤ 0.2 SEOBNR surrogates">
+      <figcaption>Error grows with eccentricity: the e ≤ 0.4 model reaches ~1e-2 above e = 0.3. Below e = 0.2 the v2 model remains more accurate.</figcaption>
+    </figure>
+    <figure class="fig">
+      <img src="figures/v30_precessing.png" alt="Precessing surrogate convergence and mismatch versus in-plane spin">
+      <figcaption>Precessing prototype: the median improves with N, but the tail (odd modes at e &gt; 0.15) does not yet. Red crosses: the aligned-spin model, which ignores precession.</figcaption>
+    </figure>
+  </section>
 
   <section id="pillar1">
     <h2><span class="pillar-tag">Pillar 1</span>GR <em>m</em>-Parity Peters-Flux + 1.5PN Manifold (<code>peters_pn</code>)</h2>

@@ -374,17 +374,96 @@ eccentricity upper limits at `t_ref = -4000 M` (`f_ref` determined from each eve
 median total mass) are mapped to standard `20 Hz` and `10 Hz` reference frequencies via Peters'
 secular evolution (`eccsur.eccentricity.evolve_ecc_peters`).
 
-## 14. Scope & future extensions
+## 14. SEOBNRv5EHM backend (`backend="seobnr"`, v3.0)
 
-- **Applying `peters_pn` to `SEOBNRv5EHM`:** Pillar 2 shows `SEOBNRv5EHM` achieves `8.8e-5` median
-  mismatch against 18 public SXS NR simulations (`~8x` tighter than `TEOBResumS-Dalí`), while
-  `eccsur`'s `peters_pn` engine emulates a 5-D 4-mode aligned-spin eccentric EOB model to `~1e-5`
-  in `2.5 ms` (`32x` faster than `pyseobnr`). Training a `peters_pn` surrogate directly on
-  `SEOBNRv5EHM` is an immediate, high-impact path to combining sub-`1e-4` NR accuracy with
-  millisecond evaluation speed.
-- **Precession:** Current models assume aligned spins `(chi1, chi2)`. Extending to generic
-  precessing spins (`9-D`) will benefit from combining co-precessing frames with learned
-  neural/FNO coefficient models at large `N`.
-- **Higher eccentricities (`e > 0.2`) and longer 3G windows:** Extending `peters_pn` + adaptive
-  sampling beyond `e = 0.2` and combining with `-8000 M` / `-10000 M` inspiral windows for
-  full `5 Hz` Einstein Telescope and Cosmic Explorer coverage.
+`eccsur.generators.seobnrv5ehm` wraps `pyseobnr.generate_waveform.generate_modes_opt`
+(`approximant="SEOBNRv5EHM"`) and returns a `Waveform` in exactly the TEOB conventions, so the
+dataset, relabelling, adaptive, surrogate and Bilby code paths are shared unchanged:
+
+- start frequency: TEOB's `f0 = M f_GW` maps to the orbital `omega_start = pi f0`;
+- amplitude: modes are divided by `nu` (TEOB `use_geometric_units="yes"` convention), so the
+  Bilby plugin's physical scaling `(G M nu / c^2 D_L) h` (`NU_SCALED_BACKENDS = {teob, seobnr}`)
+  applies to both;
+- sign/rotation: all modes are conjugated together if `h22` rotates as `A exp(+i phi)`, giving
+  `h22 = A exp(-i phase)` with increasing `phase`, aligned at the (2,2) amplitude peak;
+- **phase branch** (`standardize_modes(..., phase0_center=pi)`): SEOBNRv5EHM fixes the initial
+  orbital phase, and its initial `arg h22` sits at `+-pi`, i.e. on the branch cut of
+  `np.angle`. Odd-`m` modes enter the co-orbital frame through `exp(i m phase / 2)`, so without
+  pinning the branch, neighbouring training points receive odd modes of opposite sign (found
+  in v3 development as `~1e-1` worst-case 4-mode polarisation mismatches with clean (2,2)).
+  Placing `phase(t0)` in `[0, 2 pi)` keeps every odd mode continuous across the box.
+
+Generator inputs `(ecc, anomaly)` are SEOBNRv5EHM's initial eccentricity and relativistic anomaly
+at `omega_start`; as for TEOB they only seed the waveform and every training set is relabelled by
+the standardised `(e_gw, l_gw)` at `t_ref = -4000 M`. Surrogates trained on the two models
+therefore share one parameterisation and can be compared point-by-point.
+
+## 15. Higher eccentricity (`e_gw <= 0.4` at `-4000 M`)
+
+At fixed `M f0 = 0.004`, an `e0 >= 0.4` binary merges before `-4000 M` leaves room for the
+two pericentre/apocentre pairs that the standardised eccentricity needs, so the v2 box stops at
+`e_ref = 0.2`. The v3 extension starts earlier (`M f0 = 0.003`) with generator eccentricity up to
+`0.55` and keeps measured `e_gw(-4000 M) <= 0.4`; everything else (Peters-flux feature
+`F_Peters(e) / F_Peters(e_max)`, Rippa-LOO tuning, LOO-adaptive rounds) is unchanged.
+SEOBNRv5EHM refuses `e0 >= 0.6` at these frequencies (its starting orbit-averaged frequency would
+drift by more than 10%), which bounds the reachable box for that backend.
+
+## 16. Precessing eccentric surrogate (`eccsur.precession`, 7-D prototype)
+
+TEOBResumS-Dalí v1.1.2 evolves PN spin dynamics and twists its co-precessing eccentric modes
+(Gamba, Chiaramello & Neogi 2024, arXiv:2404.15408). It returns only the inertial twisted modes,
+and only for the `m` that were requested co-precessing, so every `l <= 4` mode is requested.
+
+1. **Rotations.** `h^I_{lm} = sum_{m'} D^l_{m m'}(alpha, beta, gamma) h^cp_{lm'}` with
+   `D^l_{m m'} = e^{-i m alpha} d^l_{m m'}(beta) e^{-i m' gamma}`. The placement of conjugates is
+   fixed by a geometric identity (tests): `|h_+ - i h_x|` along `v` equals the co-precessing
+   value along `R^T v`, `R = R_z(alpha) R_y(beta) R_z(gamma)`. `d^l(beta)` is evaluated as a
+   fixed linear map on the `2l + 1` monomials `cos^a(beta/2) sin^(2l - a)(beta/2)`.
+2. **Frame.** The axis `n(t)` is the dominant eigenvector of `<L_(a L_b)>` over the `l = 2` modes
+   (O'Shaughnessy et al. 2011); the third angle follows the minimal-rotation condition
+   `gamma' = -alpha' cos(beta)` (Boyle, Owen & Pfeiffer 2011), integrated in the regular form
+   `xi' = (alpha + gamma)' = (n_x n_y' - n_y n_x') / (1 + n_z)`. On TEOB output the `l = 2` frame
+   reproduces TEOB's own twist frame to machine precision: co-precessing `(2,0)` and the
+   `(2,2)`/`(2,-2)` antisymmetry are `~1e-15` of the `(2,2)` peak.
+3. **Canonical source frame at `t_ref = -4000 M`.** If spins are specified at the generator start,
+   the merger depends on the accumulated orbital phase mod `2 pi` between start and merger, which
+   is not a smooth function of the parameters. As NRSur7dq4 does at `t_ref = -100 M`, each
+   waveform is rigidly rotated so that at `t_ref` the co-precessing axis is `z` and the
+   co-precessing (2,2) phase is zero (line of separation along `x`). The rotation is exact
+   (radiated power per `l` preserved to `1e-15`).
+4. **Labels at `t_ref`.** `(q, chi1, chi2, chi1p)` keep their generator values (single-spin
+   precession conserves the spin-orbit tilt at 2PN); the initial in-plane spin azimuth is replaced
+   by `phiJ`, the azimuth of `J` from the line of separation at `t_ref`, measured from the local
+   precession velocity `dn/dt = Omega J x n` (quadratic fit over `t_ref +- 250 M`, averaging out
+   eccentric nutation); `(ecc, anomaly)` are `(e_gw, l_gw)` of the co-precessing (2,2) phase,
+   using the aligned-spin projection as the quasi-circular twin.
+5. **Model.** Co-precessing `(2,2), (2,1), (3,3), (4,4)` modes use the aligned-spin
+   `Surrogate` (peters_pn manifold, Rippa-LOO scales, parity-split odd modes); the frame is stored
+   as `(n_x, n_y, xi)` — smooth everywhere and exactly zero at `t_ref`, unlike `(alpha, beta,
+   gamma)`, whose `alpha` is undefined at `beta = 0` — and modelled with an SVD + quintic RBF on the
+   peters_pn features **with its own Rippa-LOO length scales**. Negative-`m` co-precessing modes
+   follow from `h_{l,-m} = (-1)^l h_{lm}^*`.
+
+   The separate frame scales matter. The co-precessing modes barely depend on `chi1p` and `phiJ`,
+   so the scales tuned on them shrink those two directions to `0.047` and `0.0067` (relative to a
+   geometric mean of 1). Those are exactly the directions along which the precession axis varies
+   most. A first 3,000-waveform run that reused the co-precessing scales for the frame had a
+   median frame error `max_t |n_x^sur - n_x| = 0.22` and a worst-orientation strain mismatch of
+   `1.7e-2` that did not improve from `N = 643` to `N = 2,572`. Tuning the frame scales on the
+   frame's own SVD coefficients (same data, no new waveforms) reduces the frame error to `0.008`,
+   and the strain error is then set by the co-precessing modes. A J-frame amplitude/phase form
+   of `n(t)` was also tried; it did not help, so the Cartesian `(n_x, n_y, xi)` form is kept.
+6. **Validation** against TEOB's own (all-mode) inertial output in the canonical frame: complex
+   strain `h_+ - i h_x` along five source orientations (white noise, phase/time maximised) and
+   real `h_+` in aLIGO at `60 Msun`, together with the representation floor of the 4 symmetric
+   co-precessing modes with the exact frame, and the error of ignoring precession altogether.
+
+## 17. Scope & future extensions
+
+- **Generic two-spin precession (9-D):** the canonical-frame machinery is general; the prototype
+  fixes `chi2` along `L` so that the spin-orbit tilt is conserved and three labels suffice.
+  Two-spin precession adds `chi2p` and the relative in-plane angle `phi12` at `t_ref`.
+- **Precessing PE:** a Bilby source model needs the map from `(theta_JN, phi_JL, ...)` at a
+  reference frequency to the canonical frame at `t_ref`.
+- **Longer 3G windows:** combining `peters_pn` + adaptive sampling with `-8000 M` / `-10000 M`
+  windows for `5 Hz` Einstein Telescope and Cosmic Explorer coverage.

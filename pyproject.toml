@@ -4,14 +4,14 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "ecc-surrogate"
-version = "2.0.0"
-description = "Fast multi-mode aligned-spin surrogates and residual-eccentricity PE tools for TEOBResumS-Dali"
+version = "3.0.0"
+description = "Fast eccentric multi-mode surrogates (aligned-spin and precessing) and residual-eccentricity PE tools for TEOBResumS-Dali and SEOBNRv5EHM"
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
 requires-python = ">=3.10"
 authors = [{ name = "Alok Pandey" }]
-keywords = ["gravitational-waves", "eccentricity", "surrogate-model", "reduced-order-model", "effective-one-body"]
+keywords = ["gravitational-waves", "eccentricity", "precession", "surrogate-model", "reduced-order-model", "effective-one-body"]
 classifiers = [
   "Development Status :: 4 - Beta",
   "Intended Audience :: Science/Research",
@@ -26,6 +26,7 @@ plot = ["matplotlib>=3.7"]
 ml = ["torch>=2.1"]
 pe = ["bilby[gw]>=2.2"]
 nr = ["sxs>=2024.0"]
+eob = ["pyseobnr>=0.3"]
 dev = ["pytest>=7.4", "matplotlib>=3.7"]
 
 [project.scripts]
@@ -37,4 +38,4 @@ where = ["src"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-q"
-markers = ["teob: needs EOBRun_module built from a TEOBResumS Dali tag", "bilby: needs bilby (pip install bilby)"]
+markers = ["teob: needs EOBRun_module built from a TEOBResumS Dali tag", "bilby: needs bilby (pip install bilby)", "seobnr: needs pyseobnr (SEOBNRv5EHM)"]

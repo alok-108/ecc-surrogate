@@ -12,7 +12,7 @@ import numpy as np
 
 from .adaptive import refine_dataset
 from .dataset import WaveformSet, generate_set, time_grid
-from .generators import check_eccentric_support
+from .generators import SEOBNR_INSTALL_HINT, check_eccentric_support, seobnr_available
 from .likelihood import (
     FrequencyDomainLikelihood,
     RelativeBinningLikelihood,
@@ -48,6 +48,8 @@ def cmd_generate(args) -> None:
         gen_kwargs["ecc_freq"] = args.ecc_freq
         if not args.skip_ecc_check:
             check_eccentric_support(args.f0)
+    if args.backend == "seobnr" and not seobnr_available():
+        raise SystemExit(SEOBNR_INSTALL_HINT)
     t = time_grid(args.t_start, args.t_end, args.dt)
     reference = None
     if args.reference_time is not None:
@@ -283,7 +285,8 @@ def build_parser() -> argparse.ArgumentParser:
     sub = p.add_subparsers(dest="command", required=True)
 
     g = sub.add_parser("generate", help="generate an aligned waveform set")
-    g.add_argument("--backend", choices=["toy", "teob"], default="toy")
+    g.add_argument("--backend", choices=["toy", "teob", "seobnr"], default="toy",
+                   help="toy (NumPy), teob (TEOBResumS-Dali) or seobnr (SEOBNRv5EHM via pyseobnr)")
     g.add_argument("--bound", nargs=3, action="append", required=True, metavar=("NAME", "LO", "HI"),
                    help="free parameter and its range, e.g. --bound q 1 3")
     g.add_argument("--fix", nargs=2, action="append", metavar=("NAME", "VALUE"),
