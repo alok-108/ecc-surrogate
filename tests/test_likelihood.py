@@ -66,6 +66,7 @@ def test_ensemble_mcmc_recovers_injected_eccentricity(lik_surrogate):
 
 
 def test_v04_cli_commands_end_to_end(tmp_path):
+    pytest.importorskip("matplotlib", reason="--plot needs the [plot] extra")
     common = ["--backend", "toy", "--bound", "q", "1", "2", "--bound", "ecc", "0", "0.14",
               "--bound", "anomaly", "0", "6.283185307179586", "--periodic", "anomaly",
               "--fix", "chi1", "0", "--fix", "chi2", "0", "--f0", "0.009",

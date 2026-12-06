@@ -1,5 +1,14 @@
 # ecc-surrogate
 
+[![PyPI](https://img.shields.io/pypi/v/ecc-surrogate)](https://pypi.org/project/ecc-surrogate/)
+[![CI](https://github.com/alok-108/ecc-surrogate/actions/workflows/ci.yml/badge.svg)](https://github.com/alok-108/ecc-surrogate/actions/workflows/ci.yml)
+
+**Status: research beta.** An actively developed, research-grade package for fast eccentric
+binary-black-hole waveform surrogates. The aligned-spin models are validated against their
+underlying models and against public numerical relativity. The precessing model is experimental.
+The project has not yet been independently reproduced, so check the [model cards](docs/MODEL_CARDS.md)
+for each model's domain and error budget before using it for inference.
+
 Fast multi-mode eccentric surrogate models and residual-eccentricity parameter-estimation tools
 for the effective-one-body waveform models **TEOBResumS-Dalí** and (since v3.0) **SEOBNRv5EHM**,
 with a prototype for precessing eccentric binaries. Evaluates
@@ -8,6 +17,14 @@ with a prototype for precessing eccentric binaries. Evaluates
 models — with drop-in **Bilby** and **Relative Binning** support to answer **how well residual
 eccentricity can be measured**.
 
+> **Release `v3.1.0` (Dec 2026):** usability and release quality, with no model changes.
+> - **Checkpoints by name:** `eccsur download-model seobnr-v3` and `eccsur.load_model("seobnr-v3")`
+>   fetch pretrained checkpoints and verify their SHA-256 before use.
+> - **[Model cards](docs/MODEL_CARDS.md):** each model's domain, accuracy and limitations.
+> - **Clearer failures:** clear errors for corrupt checkpoints.
+> - **Wider testing:** CI installs the built wheel and sdist into clean environments on Linux,
+>   Windows and macOS, on Python 3.10 to 3.12.
+>
 > **Release `v3.0.0` (Dec 2026):** a surrogate trained on **SEOBNRv5EHM**, `8x` closer to
 > SXS NR than the TEOB-trained v2 (17 of 18 simulations); a TEOB surrogate reaching
 > **`e ≤ 0.4`**; and a **7-D precessing eccentric** prototype. Full report:
@@ -58,12 +75,12 @@ precession (the v2 aligned model) costs `0.21` median on the same test set.
 ![v3 vs v2 against SXS NR](docs/figures/v30_sxs_seobnr_vs_teob.png)
 
 ```python
-from eccsur import Surrogate, PrecessingSurrogate
+from eccsur import load_model
 
-seob = Surrogate.load("surrogate_v3_seobnr_5d_4mode.npz")           # same API as v2
+seob = load_model("seobnr-v3")             # downloads once, verifies SHA-256; same API as v2
 wf = seob(q=2.0, chi1=0.2, chi2=-0.1, ecc=0.08, anomaly=1.0)
 
-prec = PrecessingSurrogate.load("surrogate_v3_teob_precessing_7d_4mode.npz")
+prec = load_model("precessing-v3")         # experimental
 h = prec.strain(inclination=1.0, q=2.0, chi1=0.1, chi2=0.0, chi1p=0.3, phiJ=1.0, ecc=0.05, anomaly=2.0)
 ```
 
@@ -207,6 +224,41 @@ no statistically significant evidence for residual eccentricity (`|ln BF| <= 1.2
 ## Install
 
 ```bash
+pip install ecc-surrogate                     # from PyPI (NumPy + SciPy only)
+pip install "ecc-surrogate[plot,pe]"          # + matplotlib, Bilby
+```
+
+### Pretrained models
+
+Checkpoints are 46–77 MB each, so they are attached to GitHub releases rather than shipped in
+the wheel. Fetch them by name; each file is checked against its published SHA-256 before use and
+cached (`$ECCSUR_CACHE`, default `~/.cache/eccsur` or `%LOCALAPPDATA%\eccsur`):
+
+```bash
+eccsur models                       # names, domains, accuracy, limitations
+eccsur download-model seobnr-v3     # or: teob-v2, teob-e040-v3, precessing-v3, all
+```
+
+```python
+from eccsur import load_model, make_bilby_waveform_generator
+sur = load_model("seobnr-v3")                       # Surrogate (aligned spins, e <= 0.2)
+wf = sur(q=2.0, chi1=0.2, chi2=-0.1, ecc=0.08, anomaly=1.0)
+wfg = make_bilby_waveform_generator("seobnr-v3", duration=4.0, sampling_frequency=2048.0)
+```
+
+| Name | Status | Use it for |
+|---|---|---|
+| `seobnr-v3` | validated | aligned spins, `e ≤ 0.2`; closest to NR (`8.2e-5` median against 18 SXS runs) |
+| `teob-v2` | validated | aligned spins, `e ≤ 0.2`, when TEOBResumS-Dalí is required |
+| `teob-e040-v3` | validated | `0.2 < e ≤ 0.4`; worst case `~1e-2` above `e = 0.3` |
+| `precessing-v3` | **experimental** | exploration only; single-spin precession, no Bilby support |
+
+Full details and checksums: [docs/MODEL_CARDS.md](docs/MODEL_CARDS.md). The `--model` option
+of the CLI accepts these names as well as file paths.
+
+### From source
+
+```bash
 pip install -e ".[dev]"          # core NumPy/SciPy package + tests/plotting
 pip install -e ".[pe]"           # optional: bilby[gw] for drop-in Bilby / dynesty PE
 pip install -e ".[nr]"           # optional: sxs catalog for NR benchmarks
@@ -246,16 +298,16 @@ eccsur pe-demo       --model models/sur_v2.npz --detector aplus --total-mass 60 
 ```
 
 ```python
-from eccsur import Surrogate, make_bilby_waveform_generator
+from eccsur import load_model, make_bilby_waveform_generator
 
 # Works on ANY OS (Windows/macOS/Linux) with the pretrained v2.0.0 .npz checkpoint — no GSL/TEOB needed!
-sur = Surrogate.load("surrogate_v2_teob_dali_5d_4mode.npz")
+sur = load_model("teob-v2")                 # or Surrogate.load("path/to/checkpoint.npz")
 wf = sur(q=2.0, chi1=0.2, chi2=-0.1, ecc=0.08, anomaly=1.0)
 hp, hc = wf.polarizations(inclination=1.05, phi_ref=0.0)   # (2,2)+(2,1)+(3,3)+(4,4)
 
 # Drop-in Bilby (pass path string for zero-copy npool>1 multiprocessing + exact TEOB nu strain scaling):
 wfg = make_bilby_waveform_generator(
-    "surrogate_v2_teob_dali_5d_4mode.npz",
+    "teob-v2",                               # a registered name or a checkpoint path
     duration=4.0, sampling_frequency=2048.0, minimum_frequency=20.0,
 )
 # -> bilby.gw.likelihood.GravitationalWaveTransient(ifos, wfg, time_marginalization=True, distance_marginalization=True)
@@ -298,6 +350,9 @@ wfg = make_bilby_waveform_generator(
 - [x] **v3.0:** 7-D single-spin precessing eccentric prototype (`7.3e-4` median, worst orientation)
 - [ ] Precessing: adaptive enrichment of the odd co-precessing modes at `e > 0.15`, two-spin (9-D) precession, Bilby source model
 - [ ] `e > 0.3`: denser sampling to bring the worst case below `1e-3`; SEOBNRv5EHM beyond `e = 0.2`
+- [x] **v3.1:** pretrained checkpoints by name with SHA-256 verification, model cards, clean-install CI on Linux/Windows/macOS (Python 3.10–3.12), corrupt-checkpoint handling
+- [ ] Wider validation: more SXS NR simulations (including `e > 0.2`), independent Bilby injection campaigns with the v3 models, independent reproduction by other groups
+- [ ] Reproducibility across BLAS builds and memory/batch benchmarks in CI; Zenodo DOI and citation file
 
 ## References (checked on arXiv)
 

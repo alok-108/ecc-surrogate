@@ -61,13 +61,15 @@ from .precession import (
 from .neural import FNOSurrogate, NeuralSurrogate, RandomFourierSurrogate, torch_available
 from .reduced_basis import EmpiricalInterpolant, SVDBasis
 from .sampling import ParamSpace, peters_flux_enhancement
-from .surrogate import Surrogate
+from .models import ChecksumError, ModelCard, download_model, list_models, load_model, model_info
+from .surrogate import CheckpointError, Surrogate
 from .validate import validate
 
-__version__ = "3.0.0"
+__version__ = "3.1.0"
 
 __all__ = [
-    "DEFAULT_MODES", "DETECTORS", "EmpiricalInterpolant", "FNOSurrogate", "FisherResult",
+    "CheckpointError", "ChecksumError", "DEFAULT_MODES", "DETECTORS", "ModelCard",
+    "download_model", "list_models", "load_model", "model_info", "EmpiricalInterpolant", "FNOSurrogate", "FisherResult",
     "FrequencyDomainLikelihood", "NeuralSurrogate", "ParamSpace", "PrecessingSet", "PrecessingSurrogate",
     "RandomFourierSurrogate",
     "RelativeBinningLikelihood", "STANDARD_HIGHER_MODES", "SVDBasis", "Surrogate", "Waveform",

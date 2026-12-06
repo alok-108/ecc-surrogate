@@ -100,7 +100,7 @@ def cmd_build(args) -> None:
 
 
 def cmd_validate(args) -> None:
-    sur = Surrogate.load(args.model)
+    sur = _load_surrogate(args.model)
     test = WaveformSet.load(args.test)
     psd_fn = get_psd(args.detector)
     report = validate(sur, test, total_mass=args.total_mass, f_low=args.f_low, psd=psd_fn)
@@ -128,7 +128,7 @@ def cmd_validate(args) -> None:
 
 def cmd_refine(args) -> None:
     train = WaveformSet.load(args.train)
-    sur = Surrogate.load(args.model)
+    sur = _load_surrogate(args.model)
     t0 = time.perf_counter()
     merged, diag = refine_dataset(
         train, sur, args.n_add,
@@ -154,7 +154,7 @@ def _default_point(sur: Surrogate, args) -> dict:
 
 
 def cmd_measurability(args) -> None:
-    sur = Surrogate.load(args.model)
+    sur = _load_surrogate(args.model)
     point = _default_point(sur, args)
     iota = None if args.inclination is None else float(np.deg2rad(args.inclination))
 
@@ -223,7 +223,7 @@ def cmd_measurability(args) -> None:
 
 
 def cmd_pe_demo(args) -> None:
-    sur = Surrogate.load(args.model)
+    sur = _load_surrogate(args.model)
     truth = _default_point(sur, args)
     iota = None if args.inclination is None else float(np.deg2rad(args.inclination))
     exact, meta = FrequencyDomainLikelihood.from_injection(
@@ -278,6 +278,51 @@ def cmd_pe_demo(args) -> None:
     if args.plot:
         plot_pe_recovery(pe, truth_full, args.plot, fisher_sigma=fisher.sigma)
         print(f"PE recovery plot written to {args.plot}")
+
+
+def _load_surrogate(spec: str):
+    """A checkpoint path, or a registered model name (downloaded and verified on first use)."""
+    from pathlib import Path
+
+    from .models import MODELS, load_model, model_info
+
+    if Path(spec).exists():
+        return Surrogate.load(spec)
+    try:
+        card = model_info(spec)
+    except KeyError:
+        raise SystemExit(f"--model {spec!r}: no such file and not a registered model "
+                         f"({', '.join(MODELS)})") from None
+    if card.kind != "aligned":
+        raise SystemExit(f"--model {spec!r} is a {card.kind} model; this command needs an aligned-spin one")
+    return load_model(card.name, progress=True)
+
+
+def cmd_models(args) -> None:
+    import json
+
+    from .models import cache_dir, list_models
+
+    cards = list_models()
+    if args.json:
+        print(json.dumps([{**c.__dict__, "url": c.url} for c in cards], indent=2, default=str))
+        return
+    for c in cards:
+        box = ", ".join(f"{k} {lo}..{hi}" for k, (lo, hi) in c.domain.items())
+        print(f"{c.name:15s} [{c.status}] {c.kind}, {c.backend}, {c.size / 1e6:.0f} MB, N_train {c.n_train}")
+        print(f"{'':15s} domain: {box}")
+        print(f"{'':15s} accuracy: {c.accuracy}")
+        print(f"{'':15s} limits: {c.limitations}")
+    print(f"cache: {cache_dir()}  (override with ECCSUR_CACHE)")
+
+
+def cmd_download_model(args) -> None:
+    from .models import MODELS, download_model
+
+    names = list(MODELS) if args.name == ["all"] else args.name
+    for name in names:
+        path = download_model(name, args.dir, force=args.force, progress=not args.quiet)
+        print(path)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -407,6 +452,17 @@ def build_parser() -> argparse.ArgumentParser:
     pe.add_argument("--json", default=None)
     pe.add_argument("--plot", default=None)
     pe.set_defaults(func=cmd_pe_demo)
+
+    mo = sub.add_parser("models", help="list the published pretrained checkpoints (domain, accuracy, limits)")
+    mo.add_argument("--json", action="store_true")
+    mo.set_defaults(func=cmd_models)
+
+    dm = sub.add_parser("download-model", help="download and SHA-256-verify pretrained checkpoints")
+    dm.add_argument("name", nargs="+", help="model name(s) from `eccsur models`, or `all`")
+    dm.add_argument("--dir", default=None, help="target directory (default: the eccsur cache)")
+    dm.add_argument("--force", action="store_true", help="download again even if a verified copy exists")
+    dm.add_argument("--quiet", action="store_true")
+    dm.set_defaults(func=cmd_download_model)
     return p
 
 

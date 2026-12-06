@@ -690,13 +690,15 @@ class PrecessingSurrogate:
         import json
 
         from .reduced_basis import SVDBasis
-        from .surrogate import Surrogate
+        from .surrogate import Surrogate, read_checkpoint
 
-        with np.load(path, allow_pickle=False) as z:
+        def reader(z):
             h = json.loads(str(z["header"]))
             cp = Surrogate._from_state(h["cp"], z, "cp_")
             bases = [SVDBasis(z[f"frame{k}_mean"], z[f"frame{k}_vectors"], z[f"frame{k}_sv"]) for k in range(3)]
             return cls(cp, bases, z["frame_coeffs"], h["meta"])
+
+        return read_checkpoint(path, reader)
 
 
 STRAIN_ORIENTATIONS = ((0.0, 0.0), (np.pi / 3, 0.0), (np.pi / 2, 0.0), (np.pi / 2, np.pi / 4), (2 * np.pi / 3, 1.0))

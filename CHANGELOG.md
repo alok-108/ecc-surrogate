@@ -1,5 +1,44 @@
 # Changelog
 
+## 3.1.0 (2026-12-07): model distribution and release quality
+
+No model or result changed; the v3.0.0 numbers stand. This release makes the published
+checkpoints usable straight from `pip install ecc-surrogate`.
+
+**Pretrained models by name (`eccsur.models`).**
+- Added a registry of the four published checkpoints: `seobnr-v3`, `teob-v2`, `teob-e040-v3` and
+  `precessing-v3` (experimental). Each entry records its release URL, size, SHA-256, parameter
+  domain, modes, accuracy, limitations and status.
+- New ways to fetch them:
+  - `eccsur.load_model(name)` and `eccsur.download_model(name)`.
+  - CLI: `eccsur models` and `eccsur download-model <name>|all`.
+- Downloads go to a `.part` file and are moved into place only after the size and SHA-256 match.
+  A corrupt or stale cached copy is fetched again. The cache is `$ECCSUR_CACHE`, or
+  `~/.cache/eccsur` (`%LOCALAPPDATA%\eccsur` on Windows).
+- Registered names also work as `--model` in the CLI and in `make_bilby_waveform_generator`.
+  Precessing models are refused there with a clear message.
+- New [docs/MODEL_CARDS.md](docs/MODEL_CARDS.md), generated from the registry. A test keeps the
+  checksums in sync.
+
+**Robustness.**
+- `Surrogate.load` and `PrecessingSurrogate.load` raise `eccsur.CheckpointError`, naming the file,
+  for:
+  - truncated, corrupted or random files
+  - a checkpoint of the wrong kind
+  A missing file still raises `FileNotFoundError`. Loading still uses `allow_pickle=False`.
+- Plotting without matplotlib now says `pip install "ecc-surrogate[plot]"` instead of raising a
+  bare `ModuleNotFoundError`. The clean-install CI job found this.
+
+**CI and packaging.**
+- New `package` job: builds the wheel and sdist, installs each into a clean venv (not editable),
+  and runs the test suite against the installed package.
+  - Platforms: Linux, Windows and macOS on Python 3.10 and 3.12, plus the sdist on Linux.
+  - It also downloads and evaluates a published checkpoint.
+- The unit tests now also run on Python 3.10.
+- `publish.yml` publishes to PyPI with Trusted Publishing (OIDC) whenever a GitHub release is
+  published.
+- Project URLs and Python-version classifiers added to the package metadata.
+
 ## 3.0.0 (2026-12-04): SEOBNRv5EHM backend, e ≤ 0.4, precessing prototype
 
 Full report: [v30_complete_2026-12-04.md](docs/results/v30_complete_2026-12-04.md). All runs:

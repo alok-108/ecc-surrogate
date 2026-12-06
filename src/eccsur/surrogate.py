@@ -20,6 +20,8 @@ for the augmented system), which costs one matrix inverse per trial.
 from __future__ import annotations
 
 import json
+import zipfile
+import zlib
 from pathlib import Path
 
 import numpy as np
@@ -76,6 +78,27 @@ def loo_errors(F: np.ndarray, Y: np.ndarray, kernel: str = "quintic") -> np.ndar
     Minv = np.linalg.inv(M)
     C = Minv[:n, :n] @ Y
     return C / np.diag(Minv)[:n, None]
+
+
+class CheckpointError(ValueError):
+    """A checkpoint file is truncated, corrupt, or not an eccsur checkpoint of the expected kind."""
+
+
+def read_checkpoint(path, reader):
+    """Open ``path`` with ``np.load(allow_pickle=False)`` and return ``reader(npz)``.
+
+    Truncated downloads, flipped bytes and files of the wrong kind raise :class:`CheckpointError`
+    with the file name, instead of a bare zip/zlib/key error. A missing file still raises
+    ``FileNotFoundError``.
+    """
+    try:
+        with np.load(path, allow_pickle=False) as z:
+            return reader(z)
+    except FileNotFoundError:
+        raise
+    except (zipfile.BadZipFile, zlib.error, EOFError, KeyError, OSError, ValueError) as exc:
+        raise CheckpointError(f"{path}: not a valid eccsur checkpoint of this kind "
+                              f"({type(exc).__name__}: {exc})") from exc
 
 
 def tune_scales(F: np.ndarray, groups: np.ndarray, Y: np.ndarray, weights: np.ndarray,
@@ -532,5 +555,4 @@ class Surrogate:
 
     @classmethod
     def load(cls, path: str | Path) -> "Surrogate":
-        with np.load(path, allow_pickle=False) as z:
-            return cls._from_state(json.loads(str(z["header"])), z)
+        return read_checkpoint(path, lambda z: cls._from_state(json.loads(str(z["header"])), z))
