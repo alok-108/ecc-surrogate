@@ -341,6 +341,14 @@ def make_bilby_waveform_generator(
     except ImportError as exc:
         raise ImportError("make_bilby_waveform_generator requires `pip install bilby`") from exc
 
+    # A registered model name ("seobnr-v3", "teob-v2", ...) resolves to its verified cached file.
+    if isinstance(surrogate, str) and not Path(surrogate).exists():
+        from .models import download_model, model_info
+
+        card = model_info(surrogate)  # KeyError names the available models
+        if card.kind != "aligned":
+            raise ValueError(f"{card.name} is a {card.kind} model; the Bilby adapter supports aligned-spin models only")
+        surrogate = download_model(card.name)
     # Keep file paths as strings so Bilby multiprocessing (npool > 1) never pickles large
     # surrogate arrays across workers; each worker caches Surrogate.load(path) once.
     sur_ref: Surrogate | str = str(Path(surrogate).resolve()) if isinstance(surrogate, (str, Path)) else surrogate

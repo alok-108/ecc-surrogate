@@ -492,7 +492,10 @@ def plot_pe_recovery(
     fisher_sigma: dict[str, float] | None = None,
 ) -> None:
     """Save 1-D marginal posterior histograms overlaid with injected truth and Fisher 1-sigma."""
-    import matplotlib
+    try:
+        import matplotlib
+    except ImportError as exc:
+        raise ImportError('plotting needs matplotlib: pip install "ecc-surrogate[plot]"') from exc
 
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt

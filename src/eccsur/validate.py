@@ -139,7 +139,10 @@ def validate(sur: Surrogate, test: WaveformSet, total_mass=None,
 
 
 def plot_case(sur: Surrogate, test: WaveformSet, i: int, path) -> None:
-    import matplotlib
+    try:
+        import matplotlib
+    except ImportError as exc:
+        raise ImportError('plotting needs matplotlib: pip install "ecc-surrogate[plot]"') from exc
 
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt

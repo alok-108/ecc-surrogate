@@ -736,7 +736,10 @@ def plot_measurability_summary(
     hm_comparison: list[dict] | None = None,
 ) -> None:
     """Publication-style figure summarising residual eccentricity measurability and spin bias."""
-    import matplotlib
+    try:
+        import matplotlib
+    except ImportError as exc:
+        raise ImportError('plotting needs matplotlib: pip install "ecc-surrogate[plot]"') from exc
 
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
