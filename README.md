@@ -17,6 +17,12 @@ with a prototype for precessing eccentric binaries. Evaluates
 models — with drop-in **Bilby** and **Relative Binning** support to answer **how well residual
 eccentricity can be measured**.
 
+### 4-Minute Technical Walkthrough (Narrated Video)
+
+[![Watch the 4-minute narrated ecc-surrogate technical walkthrough](docs/figures/explainer_video_thumb.png)](https://github.com/alok-108/ecc-surrogate/releases/download/v3.1.0/ecc_surrogate_explainer.mp4)
+
+> **[Download / Watch Full Walkthrough (`ecc_surrogate_explainer.mp4`, 1080p, 4:17, 24.6 MB)](https://github.com/alok-108/ecc-surrogate/releases/download/v3.1.0/ecc_surrogate_explainer.mp4)** — covers the eccentric PE bottleneck, Peters-PN coordinate map, live `seobnr-v3` SVD+DEIM evaluation, `e <= 0.4` & 7-D precessing prototype, 18-simulation SXS NR benchmark, Bilby P-P test & real GWOSC detections, and PyPI `v3.1.0` quickstart.
+
 > **Release `v3.1.0` (Dec 2026):** usability and release quality, with no model changes.
 > - **Checkpoints by name:** `eccsur download-model seobnr-v3` and `eccsur.load_model("seobnr-v3")`
 >   fetch pretrained checkpoints and verify their SHA-256 before use.
