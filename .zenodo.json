@@ -1,0 +1,35 @@
+{
+  "title": "ecc-surrogate: Fast Multi-Mode Eccentric Gravitational-Wave Surrogates and Bayesian Inference Tools",
+  "description": "Reduced-order surrogate models (aligned-spin and precessing) for eccentric effective-one-body gravitational waveforms (SEOBNRv5EHM and TEOBResumS-Dali), with GR Peters-PN coordinate embeddings, 1.5PN early-inspiral hybridization, conformal uncertainty estimation, differentiable batch evaluation, and drop-in Bilby and PyCBC inference adapters.",
+  "license": "MIT",
+  "upload_type": "software",
+  "creators": [
+    {
+      "name": "Pandey, Alok",
+      "affiliation": "Indian Institute of Technology Patna"
+    }
+  ],
+  "keywords": [
+    "gravitational waves",
+    "orbital eccentricity",
+    "spin precession",
+    "surrogate models",
+    "reduced-order modeling",
+    "effective-one-body",
+    "Bayesian parameter estimation",
+    "Bilby",
+    "PyCBC"
+  ],
+  "related_identifiers": [
+    {
+      "identifier": "https://github.com/alok-108/ecc-surrogate",
+      "relation": "isSupplementTo",
+      "scheme": "url"
+    },
+    {
+      "identifier": "https://pypi.org/project/ecc-surrogate/",
+      "relation": "isIdenticalTo",
+      "scheme": "url"
+    }
+  ]
+}

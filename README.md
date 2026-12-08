@@ -353,7 +353,8 @@ wfg = make_bilby_waveform_generator(
 | `eccsur.uq` | Rippa-LOO conformal uncertainty estimator and `HybridSurrogateEvaluator` automatic OOD router |
 | `eccsur.neural` | `RandomFourierSurrogate`, PyTorch `NeuralSurrogate` (ResMLP), and `FNOSurrogate` (1-D FNO) |
 | `examples/` | ready-to-run `bilby_pipe` / Asimov `.ini`, PyCBC matched filter, and JAX/UQ batch scripts |
-| `benchmarks/` | v3.0 drivers (`train_v3.py`, `train_precessing.py`, `compare_sxs_v3.py`, `make_v3_report_assets.py`), Pillar 1–4 scripts, 8000 M 3G, Neural vs RBF |
+| `paper/` | APS/PRD methods LaTeX manuscript (`paper/main.tex`) and JOSS submission (`paper/joss/paper.md`) |
+| `benchmarks/` | `train_wide_v4.py` (`q<=6, chi<=0.8, e<=0.4`), `train_precessing_9d.py` (2-spin), `submit_slurm_v4.sh`, v3/Pillar 1–4 drivers |
 | `docs/index.html` | standalone offline interactive scientific report and residual-eccentricity calculator |
 | `notebooks/colab_teob_dali.ipynb` | end-to-end Google Colab notebook |
 

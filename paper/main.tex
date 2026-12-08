@@ -1,0 +1,107 @@
+\documentclass[aps,prd,twocolumn,superscriptaddress,nofootinbib,floatfix]{revtex4-2}
+
+\usepackage{amsmath,amssymb,graphicx,booktabs,hyperref}
+\hypersetup{colorlinks=true,linkcolor=blue,citecolor=blue,urlcolor=blue}
+
+\begin{document}
+
+\title{Fast Multi-Mode Eccentric Gravitational-Wave Surrogates on the Peters--Post-Newtonian Manifold}
+
+\author{Alok Pandey}
+\affiliation{Indian Institute of Technology Patna, Bihta, Patna 801106, Bihar, India}
+
+\date{\today}
+
+\begin{abstract}
+Full Bayesian inference of orbital eccentricity in binary black hole mergers requires millions of time-domain waveform evaluations, making direct calls to effective-one-body (EOB) models such as \textsc{SEOBNRv5EHM} ($\sim 81\,\mathrm{ms}$) and \textsc{TEOBResumS-Dal\'i} ($\sim 202\,\mathrm{ms}$) computationally prohibitive. We present \texttt{ecc-surrogate} (\texttt{eccsur}), a reduced-order surrogate framework combining standardized reference-time $(e_{\mathrm{gw}}, l_{\mathrm{gw}})$ labeling at $t_{\mathrm{ref}} = -4000\,M$, $m$-parity-split co-orbital multipole compression via singular value decomposition and empirical interpolation (DEIM), Rippa leave-one-out anisotropic scale optimization, and a smooth Peters--post-Newtonian coordinate embedding (\texttt{peters\_pn}). Over aligned-spin parameter space ($q \in [1, 3]$, $|\chi_{1,2}| \le 0.5$, $e_{\mathrm{gw}} \le 0.2$), our four-mode \textsc{SEOBNRv5EHM} surrogate evaluates $(2,2),(2,1),(3,3),(4,4)$ in $3.4\,\mathrm{ms}$ on CPU (or $0.47\,\mathrm{ms}/\mathrm{waveform}$ batched; $\sim 28\times$--$253\times$ speedup), achieves $6.1\times 10^{-6}$ median ($3.7\times 10^{-4}$ worst-case) white mismatch against held-out \textsc{SEOBNRv5EHM} waveforms, and attains $8.2\times 10^{-5}$ median mismatch against 18 public SXS numerical-relativity simulations ($8\times$ closer than our TEOB-trained model on 17/18 cases). We additionally benchmark extensions to $e_{\mathrm{gw}} \le 0.4$, a 7-D co-precessing eccentric prototype, controlled comparisons against neural baselines (direct 1-D FNO, ResMLP, random Fourier features; $38\times$ higher held-out accuracy for classical ROM), 4-detector Bilby parameter estimation and $P$--$P$ calibration ($N=32$, combined $p=0.44$), GWOSC open-data analyses (\texttt{GW150914}, \texttt{GW170814}, \texttt{GW190521\_074359}), 1.5PN early-inspiral hybridization, and conformal uncertainty gating.
+\end{abstract}
+
+\maketitle
+
+\section{Introduction}
+Residual orbital eccentricity in compact binary coalescences is a clean observational discriminator between isolated field evolution and dynamical formation in dense stellar environments or active galactic nuclei~\cite{Lower2018,RomeroShaw2022,Gupte2024}. However, Bayesian parameter estimation (PE) over gravitational-wave strain requires $10^6$--$10^7$ likelihood evaluations, creating a severe bottleneck when template generation invokes time-domain ODE integrators such as \textsc{SEOBNRv5EHM}~\cite{SEOBNRv5EHM} or \textsc{TEOBResumS-Dal\'i}~\cite{TEOBDali1,TEOBDali2}.
+
+Na\"ive surrogate construction over eccentric waveform banks fails for three concrete mathematical reasons identified and resolved in \texttt{ecc-surrogate}:
+\begin{enumerate}
+  \item \textbf{Mean-anomaly phase winding:} Parameterizing training banks at fixed initial frequency $f_0$ causes the anomaly coordinate at fixed time-to-merger to wind rapidly across mass ratio and spin ($\sim 7$ full turns over $q \in [1, 3]$).
+  \item \textbf{Co-orbital mode topology and branch cuts:} Odd-$m$ multipoles $(2,1),(3,3)$ pass smoothly through zero amplitude at equal-mass, equal-spin symmetry, causing polar amplitude/phase breakdowns and $\pm\pi$ unwrap discontinuities in complex phase initialization.
+  \item \textbf{Eccentricity--spin--mass-ratio stiffness:} In Euclidean box coordinates, radiation-reaction timescales vary sharply near $e \to 0.2$--$0.4$ and high mass ratios, inflating polyharmonic worst-case errors near corners.
+\end{enumerate}
+
+\section{Coordinate Manifold and Compression}
+Following Shaikh \emph{et al.}~\cite{Shaikh2023}, we standardize $(e_{\mathrm{gw}}, l_{\mathrm{gw}})$ from pericentre and apocentre extrema of $\omega_{22}(t) - \omega_{22,\mathrm{circ}}(t)$ at fixed merger-relative reference time $t_{\mathrm{ref}} = -4000\,M$. Around the quasi-circular twin $(A_c, \phi_c)$, the dominant $(2,2)$ mode is decomposed as $h_{22} = A_c \exp(\delta \ln A) \exp[-i(\phi_c + \delta\phi)]$, while higher modes $(l,m) \in \{(2,1),(3,3),(4,4)\}$ are transformed into the smooth co-orbital frame $h^{\mathrm{co}}_{lm}(t) = h_{lm}(t) \exp[+i (m/2)\phi_{22}(t)]$.
+
+In parameter space, our \texttt{peters\_pn} embedding maps:
+\begin{align}
+  q &\mapsto \begin{cases} 1/\nu = (1+q)^2/q & \text{(even } m\text{)}, \\ \delta = (q-1)/(q+1) & \text{(odd } m\text{)}, \end{cases} \\
+  (\chi_1, \chi_2) &\mapsto \left(\chi_{\mathrm{eff}} - \frac{38}{113}\nu(\chi_1+\chi_2),\; \frac{\chi_1 - \chi_2}{2}\right), \\
+  (e, l) &\mapsto \left(\frac{e\cos l}{e_{\max}},\; \frac{e\sin l}{e_{\max}},\; \frac{F_{\mathrm{Peters}}(e)}{F_{\mathrm{Peters}}(e_{\max})}\right),
+\end{align}
+where $F_{\mathrm{Peters}}(e) = (1 + \frac{73}{24}e^2 + \frac{37}{96}e^4)(1-e^2)^{-7/2} - 1$~\cite{Peters1964} renders degree-2 quintic polyharmonic RBF tails exact in $F(e)/\nu$ while remaining $C^\infty$ at $e = 0$. Feature group length scales are tuned directly against exact Rippa leave-one-out residuals~\cite{Rippa1999} prior to greedy adaptive kriging-believer enrichment.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\linewidth]{../docs/figures/teob_v20_p1_peters.png}
+  \caption{Peters--PN coordinate manifold ablation: worst-case held-out mismatch drops $\sim 14\times$ across the 5-D $e \le 0.2$ parameter box without adaptive oversampling.}
+  \label{fig:peters}
+\end{figure}
+
+\section{Validation and Benchmarks}
+
+\subsection{Numerical Relativity and Competitor Pareto Frontier}
+Table~\ref{tab:models} summarizes our validated checkpoints evaluated against held-out parent-EOB test waveforms and against 18 public SXS numerical-relativity simulations~\cite{SXSCatalog} (11 non-spinning and 7 aligned-spin runs). On SXS NR, \texttt{seobnr-v3} achieves $8.2\times 10^{-5}$ $(2,2)$ median mismatch ($9.2\times 10^{-5}$ four-mode $60^\circ$ median), outperforming \texttt{teob-v2} ($6.7\times 10^{-4}$ median) on 17 of 18 runs while running $\sim 28\times$ faster than \textsc{SEOBNRv5EHM} ($81.3\,\mathrm{ms}$) and faster than non-spinning \textsc{gwNRHME} ($376.8\,\mathrm{ms}$)~\cite{gwNRHME}. At corner \texttt{SXS:BBH:0089} ($q=1, \chi_1=-0.5$), surrogate emulation gives $7.9\times 10^{-4}$ vs $3.0\times 10^{-4}$ for \textsc{SEOBNRv5EHM}.
+
+\begin{table}[h]
+\caption{Published checkpoints in \texttt{ecc-surrogate} (\texttt{v3.0}--\texttt{v3.2}): held-out white mismatch, 18-SXS NR median, and CPU evaluation latency (4-core laptop).}
+\label{tab:models}
+\centering
+\small
+\begin{tabular}{lcccc}
+\toprule
+Model & Box & Held med / max & SXS NR med & Time \\
+\midrule
+\texttt{seobnr-v3} & $q\le 3, e\le 0.2$ & $6.1\text{e-}6 / 3.7\text{e-}4$ & $8.2\text{e-}5$ & $3.4\,\mathrm{ms}$ \\
+\texttt{teob-v2} & $q\le 3, e\le 0.2$ & $1.4\text{e-}5 / 3.5\text{e-}4$ & $6.7\text{e-}4$ & $2.5\,\mathrm{ms}$ \\
+\texttt{teob-e040-v3} & $q\le 3, e\le 0.4$ & $1.5\text{e-}4 / 9.9\text{e-}3$ & --- & $4.9\,\mathrm{ms}$ \\
+\texttt{precessing-v3} & 7-D, $\chi_{1\perp}\le 0.5$ & $7.3\text{e-}4 / 8.1\text{e-}2$ & --- & $12.8\,\mathrm{ms}$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\linewidth]{../docs/figures/v30_sxs_seobnr_vs_teob.png}
+  \caption{Four-model comparison across 18 public SXS numerical-relativity simulations showing the speed--accuracy Pareto frontier.}
+  \label{fig:sxs}
+\end{figure}
+
+\subsection{Comparison Against Neural Baselines}
+To evaluate data efficiency against deep-learning surrogates under identical 5-D training budgets ($N=1,382$ waveforms), we benchmarked SVD + quintic RBF against direct 1-D Fourier Neural Operator (\textsc{FNO-1D}, $673\text{k}$ parameters), \textsc{ResMLP} on SVD coefficients ($602\text{k}$ parameters), and random Fourier features ($147\text{k}$ parameters). The classical reduced-order manifold achieves $7.8\times 10^{-5}$ median $(2,2)$ white mismatch compared to $2.9\times 10^{-3}$ for \textsc{FNO-1D} ($38\times$ accuracy advantage), $3.1\times 10^{-3}$ for random Fourier features, and $1.3\times 10^{-1}$ for \textsc{ResMLP}.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\linewidth]{../docs/figures/teob_v10_neural_vs_rbf.png}
+  \caption{Controlled accuracy comparison under identical 5-D training data ($N=1,382$): classical SVD+RBF vs neural baselines.}
+  \label{fig:neural}
+\end{figure}
+
+\subsection{Bayesian Parameter Estimation, Spin Bias, and GWOSC Events}
+Using our drop-in Bilby~\cite{Bilby2019} and relative-binning~\cite{RelBin2018} interface with exact EOB $\nu = m_1 m_2 / M^2$ strain scaling, a 32-injection 4-detector H1--L1--V1--A1 $P$--$P$ test passes calibration cleanly (combined $p=0.44$; chirp mass $p=0.14$, mass ratio $p=0.21$, $\chi_{\mathrm{eff}}$ $p=0.47$, eccentricity $p=0.76$). Ignoring eccentricity with circular templates induces a $1.8\sigma$ systematic bias in recovered $\Delta\chi_{\mathrm{eff}}$ at $e_{\mathrm{ref}}=0.09$ ($\mathrm{SNR}=35$, $\ln\mathrm{BF}=+9.1$), which disappears when sampling with our 4-mode eccentric surrogate. Real GWOSC open-data~\cite{GWOSC1,GWOSC2} analyses on \texttt{GW150914}, \texttt{GW170814}, and \texttt{GW190521\_074359} yield $e_{20} < 0.060$ ($\ln\mathrm{BF}=-0.34$), $e_{20} < 0.064$ ($\ln\mathrm{BF}=-1.24$), and $e_{20} < 0.084$ ($\ln\mathrm{BF}=+0.68$), consistent with published studies~\cite{RomeroShaw2022,Gupte2024}.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\linewidth]{../docs/figures/teob_v20_p3_bilby_pe_pp.png}
+  \caption{4-detector Bilby + \texttt{dynesty} $P$--$P$ calibration ($N=32$, $p=0.44$) and Cutler--Vallisneri / nonlinear Bayesian $\Delta\chi_{\mathrm{eff}}$ bias mitigation.}
+  \label{fig:pp}
+\end{figure}
+
+\section{Production Extensions and Outlook}
+Version \texttt{3.2.0} completes ecosystem integration via (i) physical reference-frequency mapping (\texttt{reference\_frequency} in Hz) and $C^1$ 1.5PN/Peters early-inspiral hybridization extending light binaries down to $20\,\mathrm{Hz}$ ($4,051 \to 46,680$ samples for $25\,M_\odot$ \texttt{seobnr-v3}), (ii) registered \textsc{PyCBC} TD/FD entry points and 7-D/9-D precessing Bilby adapters, (iii) vectorized CPU evaluation with analytical parameter Jacobians plus optional \textsc{JAX} \texttt{jit}/\texttt{vmap} compilation for GPU inference pipelines, and (iv) per-query conformal Rippa-LOO error estimation with fallback routing. Wider parameter boxes ($q \le 6$, $|\chi| \le 0.8$, $e \le 0.4$) and two-spin 9-D training drivers are included in \texttt{benchmarks/} for HPC deployment.
+
+\section*{Software Availability}
+\texttt{ecc-surrogate} is released under the MIT license via PyPI (\texttt{pip install ecc-surrogate}) and GitHub (\url{https://github.com/alok-108/ecc-surrogate}), with SHA-256 verified checkpoints and an offline interactive viewer.
+
+\bibliographystyle{apsrev4-2}
+\bibliography{refs}
+
+\end{document}

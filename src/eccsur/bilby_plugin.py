@@ -110,7 +110,9 @@ def _bilby_to_surrogate_params(
     *,
     reference_frequency: float | None = None,
     chi1p: float | None = None,
+    chi2p: float | None = None,
     phi_jl: float | None = None,
+    phi_12: float | None = None,
     tilt_1: float = 0.0,
     tilt_2: float = 0.0,
 ) -> tuple[float, dict[str, float]] | None:
@@ -120,11 +122,14 @@ def _bilby_to_surrogate_params(
         return None
     c1, c2 = float(a_1) * float(np.cos(tilt_1)), float(a_2) * float(np.cos(tilt_2))
     c1p = float(a_1) * float(np.sin(tilt_1)) if chi1p is None else float(chi1p)
+    c2p = float(a_2) * float(np.sin(tilt_2)) if chi2p is None else float(chi2p)
+    p12 = 0.0 if phi_12 is None else float(phi_12)
     if m2 > m1:
         m1, m2 = m2, m1
         c1, c2 = c2, c1
-        if chi1p is None:
-            c1p = float(a_2) * float(np.sin(tilt_2))
+        if chi1p is None and chi2p is None:
+            c1p, c2p = float(a_2) * float(np.sin(tilt_2)), float(a_1) * float(np.sin(tilt_1))
+            p12 = float(np.mod(-p12, 2.0 * np.pi))
     m_tot = m1 + m2
     q = m1 / m2
 
@@ -152,6 +157,8 @@ def _bilby_to_surrogate_params(
         "chi2": c2,
         "chi1p": c1p,
         "phiJ": 0.0 if phi_jl is None else float(phi_jl),
+        "chi2p": c2p,
+        "phi12": p12,
         "ecc": ecc_val,
         "anomaly": anom_val,
     }
@@ -299,7 +306,9 @@ def _prepare_eval(
         mean_anomaly,
         reference_frequency=kwargs.get("reference_frequency"),
         chi1p=kwargs.get("chi1p", kwargs.get("chi_1p")),
+        chi2p=kwargs.get("chi2p", kwargs.get("chi_2p")),
         phi_jl=kwargs.get("phi_jl", kwargs.get("phiJ")),
+        phi_12=kwargs.get("phi_12", kwargs.get("phi12")),
         tilt_1=float(kwargs.get("tilt_1", 0.0)),
         tilt_2=float(kwargs.get("tilt_2", 0.0)),
     )

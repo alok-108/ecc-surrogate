@@ -53,12 +53,16 @@ from .modes import (
     to_coorbital,
 )
 from .precession import (
+    PREC_9D_NAMES,
+    PREC_NAMES,
     PrecessingSet,
     PrecessingSurrogate,
     canonicalize,
     coprecessing_to_inertial,
     generate_precessing_set,
     inertial_to_coprecessing,
+    precessing_space,
+    precessing_space_9d,
     teob_precessing_inertial,
     validate_precessing,
 )
@@ -85,8 +89,8 @@ __version__ = "3.2.0"
 __all__ = [
     "CheckpointError", "ChecksumError", "DEFAULT_MODES", "DETECTORS", "DifferentiableSurrogate",
     "EmpiricalInterpolant", "FNOSurrogate", "FisherResult", "FrequencyDomainLikelihood",
-    "HybridSurrogateEvaluator", "ModelCard", "NeuralSurrogate", "ParamSpace", "PrecessingSet",
-    "PrecessingSurrogate", "RandomFourierSurrogate", "RelativeBinningLikelihood",
+    "HybridSurrogateEvaluator", "ModelCard", "NeuralSurrogate", "PREC_9D_NAMES", "PREC_NAMES",
+    "ParamSpace", "PrecessingSet", "PrecessingSurrogate", "RandomFourierSurrogate", "RelativeBinningLikelihood",
     "STANDARD_HIGHER_MODES", "SVDBasis", "Surrogate", "SurrogateUncertainty",
     "UncertaintyEstimate", "Waveform", "WaveformSet", "aligo_psd_analytic", "aplus_psd",
     "canonicalize", "ce_psd", "coprecessing_to_inertial", "cutler_vallisneri_bias",
@@ -99,7 +103,8 @@ __all__ = [
     "jax_available", "k_to_mode", "l2_error", "list_models", "load_model",
     "make_bilby_waveform_generator", "measure_at_frequency", "measure_eccentricity",
     "mismatch_psd", "mismatch_real_psd", "mismatch_white", "mode_to_k", "model_info",
-    "parse_modes", "peters_flux_enhancement", "propose_points", "pycbc_fd_seobnr",
+    "parse_modes", "peters_flux_enhancement", "precessing_space", "precessing_space_9d",
+    "propose_points", "pycbc_fd_seobnr",
     "pycbc_fd_teob", "pycbc_fd_teob_e040", "pycbc_td_seobnr", "pycbc_td_teob",
     "pycbc_td_teob_e040", "refine_dataset", "sample_posterior", "seobnr_available",
     "seobnrv5ehm", "spin_weighted_ylm", "standardize_modes", "synthesize_polarizations",

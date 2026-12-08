@@ -425,16 +425,44 @@ def canonicalize(t: np.ndarray, modes: dict[tuple[int, int], np.ndarray], t_ref:
 # ------------------------------------------------------------ training data
 
 PREC_NAMES = ("q", "chi1", "chi2", "chi1p", "phiJ", "ecc", "anomaly")
+PREC_9D_NAMES = ("q", "chi1", "chi2", "chi1p", "phiJ", "chi2p", "phi12", "ecc", "anomaly")
 TRAIN_MODES = ((2, 2), (2, 1), (3, 3), (4, 4))
 
 
 def precessing_space(q=(1.0, 3.0), chi=(-0.4, 0.4), chi1p=(0.0, 0.5), ecc=(0.0, 0.2)):
-    """Label space of the precessing surrogate (spins, ``phiJ``, ``ecc``, ``anomaly`` at ``t_ref``)."""
+    """Label space of the 7-D single-spin precessing surrogate at ``t_ref``."""
     from .sampling import ParamSpace
 
     return ParamSpace({"q": q, "chi1": chi, "chi2": chi, "chi1p": chi1p, "phiJ": (0.0, 2.0 * np.pi),
                        "ecc": ecc, "anomaly": (0.0, 2.0 * np.pi)},
                       periodic=("phiJ",), polar=("ecc", "anomaly"))
+
+
+def precessing_space_9d(
+    q=(1.0, 4.0),
+    chi=(-0.6, 0.6),
+    chi1p=(0.0, 0.6),
+    chi2p=(0.0, 0.6),
+    ecc=(0.0, 0.25),
+):
+    """Label space of the 9-D two-spin precessing surrogate at ``t_ref``."""
+    from .sampling import ParamSpace
+
+    return ParamSpace(
+        {
+            "q": q,
+            "chi1": chi,
+            "chi2": chi,
+            "chi1p": chi1p,
+            "phiJ": (0.0, 2.0 * np.pi),
+            "chi2p": chi2p,
+            "phi12": (0.0, 2.0 * np.pi),
+            "ecc": ecc,
+            "anomaly": (0.0, 2.0 * np.pi),
+        },
+        periodic=("phiJ", "phi12"),
+        polar=("ecc", "anomaly"),
+    )
 
 
 def _canonical_from_resampled(amp, phase, hm, m_of):
@@ -472,7 +500,12 @@ def _prec_one(args):
              {lm: can.coprec[lm] for lm in TRAIN_MODES if lm != (2, 2)}
         wf = Waveform(can.t, np.abs(can.coprec[(2, 2)]), phase, 0.0, higher_modes=hm).resample(t_grid)
         frame = CubicSpline(can.t, can.frame, axis=0)(t_grid)
-        label = [gen["q"], gen["chi1"], gen["chi2"], gen["chi1p"], can.phi_j, e_ref, l_ref]
+        if gen.get("_two_spin"):
+            phi12 = float(np.mod(gen["phi2p"] - gen["phi1p"], 2.0 * np.pi))
+            label = [gen["q"], gen["chi1"], gen["chi2"], gen["chi1p"], can.phi_j,
+                     gen["chi2p"], phi12, e_ref, l_ref]
+        else:
+            label = [gen["q"], gen["chi1"], gen["chi2"], gen["chi1p"], can.phi_j, e_ref, l_ref]
         return {"label": label, "amp": wf.amp, "phase": wf.phase, "hm": wf.higher_modes, "frame": frame,
                 "beta_max": can.beta_max, "speed": can.precession_speed, "seconds": sec, "gen": gen}
     except Exception as exc:
@@ -524,29 +557,42 @@ class PrecessingSet:
 def generate_precessing_set(X_gen: np.ndarray, t_grid: np.ndarray, *, f0: float = 0.004,
                             t_ref: float = -4000.0, ecc_max: float = 0.2, space=None,
                             n_jobs: int = 1, keep_truth: bool = False, dt: float = 1.0,
-                            verbose: bool = True) -> PrecessingSet:
-    """Generator rows ``(q, chi1, chi2, chi1p, phi1p, ecc0, anomaly0)`` -> labelled :class:`PrecessingSet`.
+                            two_spin: bool = False, verbose: bool = True) -> PrecessingSet:
+    """Generator rows -> labelled :class:`PrecessingSet` (7-D single-spin or 9-D two-spin).
 
-    Labels are measured at ``t_ref``: ``phiJ`` (J azimuth in the canonical frame) replaces the
-    initial in-plane spin azimuth, ``(ecc, anomaly)`` are the standardised ``(e_gw, l_gw)`` of the
-    co-precessing (2,2) mode. ``chi1, chi2, chi1p`` keep their initial values (single-spin
-    precession conserves the spin-orbit tilt at 2PN).
+    - ``two_spin=False`` (default): rows ``(q, chi1, chi2, chi1p, phi1p, ecc0, anomaly0)``.
+    - ``two_spin=True``: rows ``(q, chi1, chi2, chi1p, phi1p, chi2p, phi12, ecc0, anomaly0)``
+      with ``phi2p = phi1p + phi12``.
     """
     from concurrent.futures import ProcessPoolExecutor
 
     from .dataset import WaveformSet
 
-    space = space or precessing_space(ecc=(0.0, ecc_max))
-    keys = ("q", "chi1", "chi2", "chi1p", "phi1p", "ecc", "anomaly")
-    jobs = [({**dict(zip(keys, map(float, row))), "f0": f0}, t_grid, t_ref, keep_truth, dt) for row in np.atleast_2d(X_gen)]
+    if two_spin:
+        space = space or precessing_space_9d(ecc=(0.0, ecc_max))
+        keys = ("q", "chi1", "chi2", "chi1p", "phi1p", "chi2p", "phi12", "ecc", "anomaly")
+        ecc_col = 7
+        jobs = []
+        for row in np.atleast_2d(X_gen):
+            d = dict(zip(keys, map(float, row)))
+            d["phi2p"] = d["phi1p"] + d.pop("phi12")
+            d["f0"] = f0
+            d["_two_spin"] = True
+            jobs.append((d, t_grid, t_ref, keep_truth, dt))
+    else:
+        space = space or precessing_space(ecc=(0.0, ecc_max))
+        keys = ("q", "chi1", "chi2", "chi1p", "phi1p", "ecc", "anomaly")
+        ecc_col = 5
+        jobs = [({**dict(zip(keys, map(float, row))), "f0": f0}, t_grid, t_ref, keep_truth, dt) for row in np.atleast_2d(X_gen)]
+
     if n_jobs > 1:
         with ProcessPoolExecutor(max_workers=n_jobs) as pool:
             res = list(pool.map(_prec_one, jobs, chunksize=max(1, len(jobs) // (8 * n_jobs))))
     else:
         res = [_prec_one(j) for j in jobs]
-    ok = [r for r in res if "error" not in r and r["label"][5] <= ecc_max]
+    ok = [r for r in res if "error" not in r and r["label"][ecc_col] <= ecc_max]
     failed = [r for r in res if "error" in r]
-    n_out = sum(1 for r in res if "error" not in r and r["label"][5] > ecc_max)
+    n_out = sum(1 for r in res if "error" not in r and r["label"][ecc_col] > ecc_max)
     if not ok:
         raise RuntimeError("no usable precessing waveforms" + (f"; first error {failed[0]['error']}" if failed else ""))
     if verbose:

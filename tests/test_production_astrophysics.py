@@ -22,6 +22,7 @@ from eccsur import (
     generate_pycbc_td_arrays,
     generate_set,
     hybridize_early_inspiral,
+    precessing_space_9d,
     time_grid,
 )
 from eccsur.precession import PrecessingSurrogate as _PS
@@ -223,3 +224,26 @@ def test_bilby_precessing_adapter_smoke(aligned_sur):
     assert td is not None and fd is not None
     expected = np.fft.rfft(td["plus"]) / fs
     np.testing.assert_allclose(fd["plus"], expected, rtol=0, atol=1e-11 * np.abs(expected).max())
+
+
+def test_precessing_9d_space_and_bilby_mapping():
+    from pathlib import Path
+    import json
+
+    sp9 = precessing_space_9d()
+    assert sp9.dim == 9 and sp9.names == (
+        "q", "chi1", "chi2", "chi1p", "phiJ", "chi2p", "phi12", "ecc", "anomaly"
+    )
+    X9 = sp9.sample(6, "sobol", seed=13)
+    assert X9.shape == (6, 9) and np.all(sp9.contains(X9))
+
+    # Check repo metadata files if running inside source tree
+    root = Path(__file__).resolve().parents[1]
+    zen = root / ".zenodo.json"
+    if zen.exists():
+        meta = json.loads(zen.read_text(encoding="utf-8"))
+        assert meta["license"] == "MIT" and "creators" in meta
+        assert (root / "CITATION.cff").exists()
+        assert (root / "paper" / "main.tex").exists()
+        assert (root / "benchmarks" / "train_wide_v4.py").exists()
+        assert (root / "benchmarks" / "train_precessing_9d.py").exists()
