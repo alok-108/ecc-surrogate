@@ -17,7 +17,7 @@ jobs:
       - name: Compile paper/main.tex with TeXLive
         uses: xu-cheng/latex-action@v3
         with:
-          root_file: paper/main.tex
+          root_file: main.tex
           working_directory: paper
           args: -pdf -bibtex -interaction=nonstopmode -file-line-error
       - name: Verify PDF exists
