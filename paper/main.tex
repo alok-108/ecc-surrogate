@@ -51,22 +51,21 @@ where $F_{\mathrm{Peters}}(e) = (1 + \frac{73}{24}e^2 + \frac{37}{96}e^4)(1-e^2)
 \subsection{Numerical Relativity and Competitor Pareto Frontier}
 Table~\ref{tab:models} summarizes our validated checkpoints evaluated against held-out parent-EOB test waveforms and against 18 public SXS numerical-relativity simulations~\cite{SXSCatalog} (11 non-spinning and 7 aligned-spin runs). On SXS NR, \texttt{seobnr-v3} achieves $8.2\times 10^{-5}$ $(2,2)$ median mismatch ($9.2\times 10^{-5}$ four-mode $60^\circ$ median), outperforming \texttt{teob-v2} ($6.7\times 10^{-4}$ median) on 17 of 18 runs while running $\sim 28\times$ faster than \textsc{SEOBNRv5EHM} ($81.3\,\mathrm{ms}$) and faster than non-spinning \textsc{gwNRHME} ($376.8\,\mathrm{ms}$)~\cite{gwNRHME}. At corner \texttt{SXS:BBH:0089} ($q=1, \chi_1=-0.5$), surrogate emulation gives $7.9\times 10^{-4}$ vs $3.0\times 10^{-4}$ for \textsc{SEOBNRv5EHM}.
 
-\begin{table}[h]
+\begin{table*}[t]
 \caption{Published checkpoints in \texttt{ecc-surrogate} (\texttt{v3.0}--\texttt{v3.2}): held-out white mismatch, 18-SXS NR median, and CPU evaluation latency (4-core laptop).}
 \label{tab:models}
 \centering
-\small
 \begin{tabular}{lcccc}
 \toprule
-Model & Box & Held med / max & SXS NR med & Time \\
+Model & Parameter Box & Held-out $(2,2)$ med / max & 18-SXS NR $(2,2)$ med & CPU Latency \\
 \midrule
-\texttt{seobnr-v3} & $q\le 3, e\le 0.2$ & $6.1\text{e-}6 / 3.7\text{e-}4$ & $8.2\text{e-}5$ & $3.4\,\mathrm{ms}$ \\
-\texttt{teob-v2} & $q\le 3, e\le 0.2$ & $1.4\text{e-}5 / 3.5\text{e-}4$ & $6.7\text{e-}4$ & $2.5\,\mathrm{ms}$ \\
-\texttt{teob-e040-v3} & $q\le 3, e\le 0.4$ & $1.5\text{e-}4 / 9.9\text{e-}3$ & --- & $4.9\,\mathrm{ms}$ \\
-\texttt{precessing-v3} & 7-D, $\chi_{1\perp}\le 0.5$ & $7.3\text{e-}4 / 8.1\text{e-}2$ & --- & $12.8\,\mathrm{ms}$ \\
+\texttt{seobnr-v3} & $q \le 3,\; |\chi_{1,2}| \le 0.5,\; e \le 0.2$ & $6.1\times 10^{-6} \; / \; 3.7\times 10^{-4}$ & $8.2\times 10^{-5}$ & $3.4\,\mathrm{ms}$ \\
+\texttt{teob-v2} & $q \le 3,\; |\chi_{1,2}| \le 0.5,\; e \le 0.2$ & $1.4\times 10^{-5} \; / \; 3.5\times 10^{-4}$ & $6.7\times 10^{-4}$ & $2.5\,\mathrm{ms}$ \\
+\texttt{teob-e040-v3} & $q \le 3,\; |\chi_{1,2}| \le 0.5,\; e \le 0.4$ & $1.5\times 10^{-4} \; / \; 9.9\times 10^{-3}$ & --- & $4.9\,\mathrm{ms}$ \\
+\texttt{precessing-v3} & 7-D,\; $q \le 3,\; \chi_{1\perp} \le 0.5,\; e \le 0.2$ & $7.3\times 10^{-4} \; / \; 8.1\times 10^{-2}$ & --- & $12.8\,\mathrm{ms}$ \\
 \bottomrule
 \end{tabular}
-\end{table}
+\end{table*}
 
 \begin{figure}[t]
   \centering
