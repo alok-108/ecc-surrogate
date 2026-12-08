@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "ecc-surrogate"
-version = "3.1.0"
+version = "3.2.0"
 description = "Fast eccentric multi-mode surrogates (aligned-spin and precessing) and residual-eccentricity PE tools for TEOBResumS-Dali and SEOBNRv5EHM"
 readme = "README.md"
 license = "MIT"
@@ -28,7 +28,9 @@ dependencies = ["numpy>=1.24", "scipy>=1.10"]
 [project.optional-dependencies]
 plot = ["matplotlib>=3.7"]
 ml = ["torch>=2.1"]
+gpu = ["jax>=0.4.25"]
 pe = ["bilby[gw]>=2.2"]
+pycbc = ["PyCBC>=2.4"]
 nr = ["sxs>=2024.0"]
 eob = ["pyseobnr>=0.3"]
 dev = ["pytest>=7.4", "matplotlib>=3.7"]
@@ -42,6 +44,16 @@ Issues = "https://github.com/alok-108/ecc-surrogate/issues"
 
 [project.scripts]
 eccsur = "eccsur.cli:main"
+
+[project.entry-points."pycbc.waveform.td"]
+eccsur_seobnr = "eccsur.pycbc_plugin:pycbc_td_seobnr"
+eccsur_teob = "eccsur.pycbc_plugin:pycbc_td_teob"
+eccsur_teob_e040 = "eccsur.pycbc_plugin:pycbc_td_teob_e040"
+
+[project.entry-points."pycbc.waveform.fd"]
+eccsur_seobnr = "eccsur.pycbc_plugin:pycbc_fd_seobnr"
+eccsur_teob = "eccsur.pycbc_plugin:pycbc_fd_teob"
+eccsur_teob_e040 = "eccsur.pycbc_plugin:pycbc_fd_teob_e040"
 
 [tool.setuptools.packages.find]
 where = ["src"]

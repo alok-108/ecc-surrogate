@@ -23,6 +23,17 @@ eccentricity can be measured**.
 
 > **[Download / Watch Full Walkthrough (`ecc_surrogate_explainer.mp4`, 1080p, 4:17, 24.6 MB)](https://github.com/alok-108/ecc-surrogate/releases/download/v3.1.0/ecc_surrogate_explainer.mp4)** — covers the eccentric PE bottleneck, Peters-PN coordinate map, live `seobnr-v3` SVD+DEIM evaluation, `e <= 0.4` & 7-D precessing prototype, 18-simulation SXS NR benchmark, Bilby P-P test & real GWOSC detections, and PyPI `v3.1.0` quickstart.
 
+> **Release `v3.2.0` (Dec 2026):** Astrophysics ecosystem & production PE upgrades:
+> - **Physical `f_ref` (Hz) + 1.5PN/Peters early-inspiral hybrid (`eccsur.hybrid`):** extend
+>   `4000 M` checkpoints back down to `f_low = 20 Hz` for light BBHs (`M ~ 20–40 Msun`, e.g.
+>   `4,051 -> 46,680` samples at `25 Msun`), plus bidirectional `reference_frequency` (Hz) mapping.
+> - **PyCBC + Precessing Bilby plugins (`eccsur.pycbc_plugin`, `eccsur.bilby_plugin`):**
+>   registered `pycbc.waveform.td/fd` entry points (`eccsur_seobnr`, `eccsur_teob`,
+>   `eccsur_teob_e040`), `eccsur_precessing_*` Bilby adapters, and `fallback_model` routing.
+> - **Differentiable batched & JAX engine + conformal UQ (`eccsur.jax_backend`, `eccsur.uq`):**
+>   exact analytical 5-D Jacobians `d(amp, phase)/dtheta`, optional `jax.jit` + `vmap` for
+>   `jim` / `dingo-gw`, conformal Rippa-LOO error gating, `CITATION.cff`, and LVK examples.
+>
 > **Release `v3.1.0` (Dec 2026):** usability and release quality, with no model changes.
 > - **Checkpoints by name:** `eccsur download-model seobnr-v3` and `eccsur.load_model("seobnr-v3")`
 >   fetch pretrained checkpoints and verify their SHA-256 before use.
@@ -335,8 +346,13 @@ wfg = make_bilby_waveform_generator(
 | `eccsur.metrics`, `eccsur.validate` | white & PSD mismatches (`aligo`, `aplus`, `ce`, `et_d`), real-strain polarization mismatch |
 | `eccsur.measurability` | fixed-grid Cartesian `(e_x, e_y)` Fisher matrix, distinguishability, Cutler–Vallisneri spin bias |
 | `eccsur.likelihood` | exact & sparse-DFT relative-binning likelihoods, affine-invariant ensemble MCMC |
-| `eccsur.bilby_plugin` | drop-in Bilby TD/FD source models, exact TEOB `nu` strain scaling, fast cubic Lagrange resampling |
+| `eccsur.bilby_plugin` | drop-in Bilby aligned & 7-D precessing TD/FD source models, `reference_frequency` (Hz), `fallback_model`, exact `nu` scaling |
+| `eccsur.pycbc_plugin` | registered PyCBC `td`/`fd` entry points (`eccsur_seobnr`, `eccsur_teob`, `eccsur_teob_e040`) and pure-NumPy strain arrays |
+| `eccsur.hybrid` | 1.5PN + Peters (1964) $C^1$ early-inspiral stitcher (down to `20 Hz` for light BBHs) and `f_ref` (Hz) -> `t_ref` mapper |
+| `eccsur.jax_backend` | stateless vectorized NumPy & optional `jax.jit`/`vmap` evaluator with exact analytical parameter Jacobians |
+| `eccsur.uq` | Rippa-LOO conformal uncertainty estimator and `HybridSurrogateEvaluator` automatic OOD router |
 | `eccsur.neural` | `RandomFourierSurrogate`, PyTorch `NeuralSurrogate` (ResMLP), and `FNOSurrogate` (1-D FNO) |
+| `examples/` | ready-to-run `bilby_pipe` / Asimov `.ini`, PyCBC matched filter, and JAX/UQ batch scripts |
 | `benchmarks/` | v3.0 drivers (`train_v3.py`, `train_precessing.py`, `compare_sxs_v3.py`, `make_v3_report_assets.py`), Pillar 1–4 scripts, 8000 M 3G, Neural vs RBF |
 | `docs/index.html` | standalone offline interactive scientific report and residual-eccentricity calculator |
 | `notebooks/colab_teob_dali.ipynb` | end-to-end Google Colab notebook |
@@ -354,11 +370,12 @@ wfg = make_bilby_waveform_generator(
 - [x] **v3.0:** `peters_pn` surrogate trained on `SEOBNRv5EHM` (`8.2e-5` median against 18 SXS NR runs, `3.4 ms`)
 - [x] **v3.0:** TEOB surrogate to `e ≤ 0.4` (worst case `~1e-2` above `e = 0.3`)
 - [x] **v3.0:** 7-D single-spin precessing eccentric prototype (`7.3e-4` median, worst orientation)
-- [ ] Precessing: adaptive enrichment of the odd co-precessing modes at `e > 0.15`, two-spin (9-D) precession, Bilby source model
+- [x] **v3.2:** `reference_frequency` (Hz) mapping, 1.5PN/Peters early-inspiral hybrid (`M ~ 20–40 Msun` @ `20 Hz`), registered `PyCBC` entry points, 7-D precessing Bilby source models, `DifferentiableSurrogate` (analytical Jacobians + optional `jax.jit`), conformal UQ router, LVK `bilby_pipe`/Asimov examples, and `CITATION.cff`
+- [ ] Precessing: adaptive enrichment of the odd co-precessing modes at `e > 0.15`, two-spin (9-D) precession (Bilby adapter done, accuracy still experimental)
 - [ ] `e > 0.3`: denser sampling to bring the worst case below `1e-3`; SEOBNRv5EHM beyond `e = 0.2`
 - [x] **v3.1:** pretrained checkpoints by name with SHA-256 verification, model cards, clean-install CI on Linux/Windows/macOS (Python 3.10–3.12), corrupt-checkpoint handling
 - [ ] Wider validation: more SXS NR simulations (including `e > 0.2`), independent Bilby injection campaigns with the v3 models, independent reproduction by other groups
-- [ ] Reproducibility across BLAS builds and memory/batch benchmarks in CI; Zenodo DOI and citation file
+- [ ] Reproducibility across BLAS builds and memory/batch benchmarks in CI; Zenodo DOI (`CITATION.cff` added)
 
 ## References (checked on arXiv)
 

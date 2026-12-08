@@ -1,5 +1,34 @@
 # Changelog
 
+## 3.2.0 (2026-12-08): LVK / Astrophysics ecosystem integration
+
+No trained checkpoint weights changed; all `v3.0.0` / `v3.1.0` accuracy numbers stand.
+This release upgrades the package interfaces for production gravitational-wave pipelines:
+
+- **Physical reference frequency & early-inspiral hybridization (`eccsur.hybrid`):**
+  - `e_at_tref_from_fref`: maps LVK `(eccentricity, mean_anomaly)` specified at physical
+    `f_ref` (Hz) into the surrogate's `t_ref = -4000 M` coordinates.
+  - `hybridize_early_inspiral`: extends finite `-4000 M` waveforms smoothly backward with
+    1.5PN + Peters (1964) quadrupole inspiral (`C^1` cosine blend, exact peak preservation),
+    verified on cached `seobnr-v3` at `25 Msun`, `f_low = 20 Hz` (`4,051 -> 46,680` samples).
+- **Bilby & PyCBC pipeline adapters (`eccsur.bilby_plugin`, `eccsur.pycbc_plugin`):**
+  - Added `reference_frequency` (Hz), `hybridize`, and out-of-box `fallback_model` hook to
+    `eccsur_time_domain_source_model` and `eccsur_frequency_domain_source_model`.
+  - Added 7-D precessing Bilby source models (`eccsur_precessing_time_domain_source_model`,
+    `eccsur_precessing_frequency_domain_source_model`) and `make_bilby_waveform_generator`
+    support for `precessing-v3`.
+  - Registered `pycbc.waveform.td` and `pycbc.waveform.fd` entry points (`eccsur_seobnr`,
+    `eccsur_teob`, `eccsur_teob_e040`) backed by `generate_pycbc_td_arrays` /
+    `generate_pycbc_fd_arrays`.
+- **Differentiable batched engine & conformal UQ (`eccsur.jax_backend`, `eccsur.uq`):**
+  - `DifferentiableSurrogate`: vectorized NumPy batching matching `Surrogate.evaluate` to
+    `< 1e-11`, exact analytical parameter Jacobians `d(amp, phase)/dtheta`, and optional
+    `make_jax_callable()` (`jax.jit` + `vmap` + `grad` via `pip install "ecc-surrogate[gpu]"`).
+  - `SurrogateUncertainty` and `HybridSurrogateEvaluator`: per-query k-NN feature distance
+    + Rippa LOO conformal error gating and automatic fallback routing.
+- **Academic & workflow hygiene:** added `CITATION.cff`, `examples/bilby_pipe/asimov_o4_eccentric.ini`,
+  `examples/pycbc_matched_filter.py`, and `examples/jim_gpu_pe.py`.
+
 ## 3.1.0 (2026-12-07): model distribution and release quality
 
 No model or result changed; the v3.0.0 numbers stand. This release makes the published

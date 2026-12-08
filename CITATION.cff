@@ -1,0 +1,21 @@
+cff-version: 1.2.0
+title: "ecc-surrogate: Fast Multi-Mode Eccentric Gravitational-Wave Surrogates"
+message: "If you use ecc-surrogate in gravitational-wave parameter estimation, waveform modelling, or surrogate benchmarking, please cite this software."
+type: software
+authors:
+  - family-names: "Pandey"
+    given-names: "Alok"
+    affiliation: "Indian Institute of Technology Patna"
+repository-code: "https://github.com/alok-108/ecc-surrogate"
+url: "https://pypi.org/project/ecc-surrogate/"
+license: MIT
+version: "3.2.0"
+keywords:
+  - gravitational-waves
+  - eccentricity
+  - precession
+  - surrogate-model
+  - reduced-order-model
+  - effective-one-body
+  - bilby
+  - pycbc

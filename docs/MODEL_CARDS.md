@@ -72,7 +72,7 @@ underlying model, measured by the project itself; they have not yet been reprodu
 - **Modes:** (2,2), (2,1), (3,3), (4,4) co-precessing (all `l ≤ 4` inertial modes on output)
 - **Training waveforms:** 2,572
 - **Accuracy:** vs TEOBResumS-Dali, 79 held-out, complex strain, worst of 5 orientations: median 7.3e-4, p95 1.9e-2, max 8.1e-2 (61% < 1e-3, 91% < 1e-2).
-- **Limitations:** EXPERIMENTAL. Single-spin precession only (chi2 aligned). Errors up to ~8e-2 at e > 0.15 (odd co-precessing modes). No Bilby source model. Not compared with NR.
+- **Limitations:** EXPERIMENTAL. Single-spin precession only (chi2 aligned). Errors up to ~8e-2 at e > 0.15 (odd co-precessing modes). Experimental Bilby precessing adapter available (`eccsur_precessing_*`), but accuracy is not yet suitable for production PE or compared with NR.
 - **Aliases:** `precessing`
 - **File:** `surrogate_v3_teob_precessing_7d_4mode.npz` (59,901,143 bytes)
 - **SHA-256:** `2ede171e1351dc9dbd06baa88b33bc5612031e7fed983a3c755f7213a67f81e0`
