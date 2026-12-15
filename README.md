@@ -2,6 +2,7 @@
 
 [![PyPI](https://img.shields.io/pypi/v/ecc-surrogate)](https://pypi.org/project/ecc-surrogate/)
 [![CI](https://github.com/alok-108/ecc-surrogate/actions/workflows/ci.yml/badge.svg)](https://github.com/alok-108/ecc-surrogate/actions/workflows/ci.yml)
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25247159.svg)](https://doi.org/10.5281/zenodo.25247159)
 
 **Status: research beta.** An actively developed, research-grade package for fast eccentric
 binary-black-hole waveform surrogates. The aligned-spin models are validated against their
@@ -375,8 +376,9 @@ wfg = make_bilby_waveform_generator(
 - [ ] Precessing: adaptive enrichment of the odd co-precessing modes at `e > 0.15`, two-spin (9-D) precession (Bilby adapter done, accuracy still experimental)
 - [ ] `e > 0.3`: denser sampling to bring the worst case below `1e-3`; SEOBNRv5EHM beyond `e = 0.2`
 - [x] **v3.1:** pretrained checkpoints by name with SHA-256 verification, model cards, clean-install CI on Linux/Windows/macOS (Python 3.10–3.12), corrupt-checkpoint handling
+- [x] **Archival citation:** Zenodo DOI [`10.5281/zenodo.25247159`](https://doi.org/10.5281/zenodo.25247159) (`v3.2.1`: `10.5281/zenodo.25247160`), `CITATION.cff`, `.zenodo.json`, and automated TeXLive PDF compilation (`.github/workflows/paper.yml`)
 - [ ] Wider validation: more SXS NR simulations (including `e > 0.2`), independent Bilby injection campaigns with the v3 models, independent reproduction by other groups
-- [ ] Reproducibility across BLAS builds and memory/batch benchmarks in CI; Zenodo DOI (`CITATION.cff` added)
+- [ ] Reproducibility across BLAS builds and memory/batch benchmarks in CI
 
 ## References (checked on arXiv)
 

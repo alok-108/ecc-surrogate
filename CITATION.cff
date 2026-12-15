@@ -10,6 +10,8 @@ repository-code: "https://github.com/alok-108/ecc-surrogate"
 url: "https://pypi.org/project/ecc-surrogate/"
 license: MIT
 version: "3.2.1"
+doi: "10.5281/zenodo.25247159"
+date-released: "2026-12-15"
 keywords:
   - gravitational-waves
   - eccentricity
