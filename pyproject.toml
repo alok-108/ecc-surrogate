@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "ecc-surrogate"
-version = "3.2.0"
+version = "3.2.1"
 description = "Fast eccentric multi-mode surrogates (aligned-spin and precessing) and residual-eccentricity PE tools for TEOBResumS-Dali and SEOBNRv5EHM"
 readme = "README.md"
 license = "MIT"

@@ -84,7 +84,7 @@ from .surrogate import CheckpointError, Surrogate
 from .uq import HybridSurrogateEvaluator, SurrogateUncertainty, UncertaintyEstimate
 from .validate import validate
 
-__version__ = "3.2.0"
+__version__ = "3.2.1"
 
 __all__ = [
     "CheckpointError", "ChecksumError", "DEFAULT_MODES", "DETECTORS", "DifferentiableSurrogate",

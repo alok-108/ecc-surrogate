@@ -1,5 +1,15 @@
 # Changelog
 
+## 3.2.1 (2026-12-15): archival DOI, 9-D drivers, and manuscript suite
+
+- Archival **Zenodo DOI** integration via `.zenodo.json` and release webhook activation.
+- Added **9-D two-spin precessing** parameter space and generator support
+  (`PREC_9D_NAMES`, `precessing_space_9d`, `generate_precessing_set(..., two_spin=True)`),
+  plus wide-box (`train_wide_v4.py`), 9-D (`train_precessing_9d.py`), and Slurm cluster drivers.
+- Added [paper/main.tex](paper/main.tex) (APS/PRD methods manuscript),
+  [paper/joss/paper.md](paper/joss/paper.md), [colab_v4_wide_and_9d.ipynb](notebooks/colab_v4_wide_and_9d.ipynb),
+  and automated TeXLive PDF compilation workflow (`.github/workflows/paper.yml`).
+
 ## 3.2.0 (2026-12-08): LVK / Astrophysics ecosystem integration
 
 No trained checkpoint weights changed; all `v3.0.0` / `v3.1.0` accuracy numbers stand.
